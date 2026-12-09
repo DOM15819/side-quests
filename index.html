@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#0e1024">
 <meta name="apple-mobile-web-app-title" content="Side Quests">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="apple-touch-icon" href="icon-v2-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600&family=Oswald:wght@500;600;700&display=swap" rel="stylesheet">
@@ -171,6 +171,7 @@ input[type=text],input[type=number],textarea{background:var(--bg);border:1px sol
 textarea{min-height:84px;resize:vertical}
 .chips{display:flex;gap:8px;flex-wrap:wrap}
 .chips button{border:1px solid var(--line);background:var(--bg);border-radius:999px;padding:8px 14px;cursor:pointer;font-weight:600;min-height:40px}
+.chips button:disabled{opacity:.45;cursor:not-allowed}
 .chips button.on{background:var(--mint);border-color:var(--mint);color:#052a22}
 .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .preview{max-width:100%;max-height:200px;border-radius:8px;display:none}
@@ -268,6 +269,9 @@ let attentionSeen = null, refreshTimer = null, channel = null;
 
 const U = id => (S.me && id === S.me.id) ? S.me : (S.partner && id === S.partner.id ? S.partner : {id, name:'?'});
 const other = () => S.partner;
+let soloPref = false;
+try { soloPref = localStorage.getItem('sq-solo') === '1'; } catch (e) {}
+const soloOn = () => !S.partner || soloPref;
 const credits = id => S.quests.filter(q => q.status === 'done' && q.to_user === id).reduce((a, q) => a + q.reward, 0)
                     - S.wallet.filter(w => w.buyer === id).reduce((a, w) => a + w.cost, 0);
 const safeImg = s => (typeof s === 'string' && s.startsWith('data:image/')) ? s : '';
@@ -294,7 +298,7 @@ async function fetchAll() {
 function attentionKeys() {
   const k = new Map();
   S.quests.forEach(q => {
-    if (q.to_user === S.me.id && q.status === 'open') k.set('q' + q.id, `Neue Quest von ${U(q.from_user).name}: ${q.title}`);
+    if (q.to_user === S.me.id && q.from_user !== q.to_user && q.status === 'open') k.set('q' + q.id, `Neue Quest von ${U(q.from_user).name}: ${q.title}`);
     if (q.from_user === S.me.id && q.status === 'pending') k.set('p' + q.id, `${U(q.to_user).name} meldet „${q.title}“ als erledigt`);
   });
   S.wallet.forEach(w => { if (w.owner === S.me.id && w.redeemed_at && !w.delivered_at) k.set('w' + w.id, `${U(w.buyer).name} hat „${w.title}“ eingelöst`); });
@@ -377,12 +381,12 @@ function dist(q) {
 /* ---------- Quest card ---------- */
 function questHTML(q, inMap) {
   const giver = U(q.from_user), taker = U(q.to_user);
-  const toDo = q.to_user === S.me.id, given = q.from_user === S.me.id;
+  const toDo = q.to_user === S.me.id, given = q.from_user === S.me.id, self = q.from_user === q.to_user;
   const cls = q.status === 'pending' ? 'pending' : (toDo ? '' : 'by-me');
   let actions = '';
   if (q.status === 'open') {
     if (toDo) {
-      actions += `<button class="btn primary" data-a="finish" data-id="${q.id}">Erledigt melden</button>`;
+      actions += self ? `<button class="btn mint" data-a="self-done" data-id="${q.id}">Erledigt</button>` : `<button class="btn primary" data-a="finish" data-id="${q.id}">Erledigt melden</button>`;
       actions += `<a class="btn ghost" target="_blank" rel="noopener" href="https://maps.apple.com/?daddr=${q.lat},${q.lng}&dirflg=w">Route</a>`;
     }
     if (given) actions += `<button class="btn ghost danger" data-a="del-q" data-id="${q.id}">Löschen</button>`;
@@ -401,11 +405,11 @@ function questHTML(q, inMap) {
       <span class="reward">+${q.reward}</span>
       ${inMap ? `<button class="close-x" data-a="close-card" aria-label="Schließen">${ICONS.x}</button>` : ''}
     </div>
-    <p class="q-like">${ICONS.heart} ${esc(giver.name)} wird das zu schätzen wissen</p>
+    <p class="q-like">${ICONS.heart} ${self ? 'Das hast du dir verdient' : esc(giver.name) + ' wird das zu schätzen wissen'}</p>
     ${q.descr ? `<p class="q-desc">${esc(q.descr)}</p>` : ''}
     ${safeImg(q.proof) && q.status === 'pending' ? `<img class="proof" src="${safeImg(q.proof)}" alt="Beweisfoto">` : ''}
     ${q.note && q.status === 'pending' ? `<p class="note">„${esc(q.note)}“</p>` : ''}
-    <p class="q-meta"><span>Für ${esc(taker.name)}</span>${d ? `<span>${d} entfernt</span>` : ''}<span>${fmtTime(q.created_at)}</span></p>
+    <p class="q-meta"><span>${self ? 'Für dich selbst' : 'Für ' + esc(taker.name)}</span>${d ? `<span>${d} entfernt</span>` : ''}<span>${fmtTime(q.created_at)}</span></p>
     ${actions ? `<div class="q-actions">${actions}</div>` : ''}
   </article>`;
 }
@@ -426,12 +430,12 @@ function renderTop() {
 }
 function renderQuests() {
   const mine = S.quests.filter(q => q.to_user === S.me.id && q.status !== 'done');
-  const given = S.quests.filter(q => q.from_user === S.me.id && q.status !== 'done');
+  const given = S.quests.filter(q => q.from_user === S.me.id && q.to_user !== S.me.id && q.status !== 'done');
   const o = other() || {name:'deinen Schatz'};
   $('#view-quests').innerHTML = `<div class="inner">
     <h1>Quests</h1>
     ${S.partner ? '' : inviteHTML()}
-    <button class="btn primary block" data-a="new">${ICONS.plus} Neue Quest für ${esc(o.name)}</button>
+    <button class="btn primary block" data-a="new">${ICONS.plus} ${soloOn() ? 'Neue Quest für dich' : 'Neue Quest für ' + esc(o.name)}</button>
     <h2>Für dich</h2>
     ${mine.length ? mine.map(q => questHTML(q, false)).join('') : '<p class="empty">Gerade keine offene Quest für dich.</p>'}
     <h2>Von dir gestellt</h2>
@@ -454,8 +458,8 @@ function renderShop() {
     ${theirOffers.length ? theirOffers.map(x => `<div class="offer"><div class="body"><h3>${esc(x.title)}</h3>${x.descr ? `<p>${esc(x.descr)}</p>` : ''}</div><div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end"><span class="price">${x.cost}</span><button class="btn primary" data-a="buy" data-id="${x.id}" ${bal < x.cost ? 'disabled' : ''}>Kaufen</button></div></div>`).join('') : `<p class="empty">${esc(o.name)} hat noch nichts im Angebot.</p>`}
     <h2>Meine Coupons</h2>
     ${myCoupons.length ? myCoupons.map(c => `<div class="coupon ${c.redeemed_at ? 'used' : ''}"><div class="body"><h3>${esc(c.title)}</h3><p>${c.redeemed_at ? (c.delivered_at ? 'Eingelöst und geliefert' : 'Eingelöst, wartet auf Lieferung') : `Von ${esc(U(c.owner).name)}, gekauft ${fmtTime(c.bought_at)}`}</p></div>${c.redeemed_at ? '' : `<button class="btn mint" data-a="redeem" data-id="${c.id}">Einlösen</button>`}</div>`).join('') : '<p class="empty">Noch keine Coupons. Erledige Quests und kauf dir etwas.</p>'}
-    <h2>Meine Angebote</h2>
-    ${myOffers.length ? myOffers.map(x => `<div class="offer"><div class="body"><h3>${esc(x.title)}</h3>${x.descr ? `<p>${esc(x.descr)}</p>` : ''}</div><div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end"><span class="price">${x.cost}</span><button class="btn ghost danger" data-a="del-offer" data-id="${x.id}">Löschen</button></div></div>`).join('') : `<p class="empty">Biete ${esc(o.name)} etwas an, das sie oder er mit Credits kaufen kann.</p>`}
+    <h2>${soloOn() ? 'Meine Belohnungen' : 'Meine Angebote'}</h2>
+    ${myOffers.length ? myOffers.map(x => `<div class="offer"><div class="body"><h3>${esc(x.title)}</h3>${x.descr ? `<p>${esc(x.descr)}</p>` : ''}</div><div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end"><span class="price">${x.cost}</span>${soloOn() ? `<button class="btn primary" data-a="buy" data-id="${x.id}" ${bal < x.cost ? 'disabled' : ''}>Kaufen</button>` : ''}<button class="btn ghost danger" data-a="del-offer" data-id="${x.id}">Löschen</button></div></div>`).join('') : `<p class="empty">Biete ${esc(o.name)} etwas an, das sie oder er mit Credits kaufen kann.</p>`}
     <button class="btn block" data-a="new-offer">${ICONS.plus} Neues Angebot</button>
   </div>`;
 }
@@ -494,7 +498,6 @@ function toast(msg) {
 
 /* ---------- Flows ---------- */
 function startPlacing() {
-  if (!S.partner) { setView('quests'); return toast('Dein Schatz muss erst mit dem Code beitreten'); }
   setView('map'); hideCard();
   placing = true; $('#placeBar').classList.add('show'); $('#map').style.cursor = 'crosshair';
 }
@@ -505,8 +508,8 @@ map.on('click', e => {
   stopPlacing();
   tempMarker = L.marker(e.latlng, {icon:pinIcon('temp', ICONS.plus)}).addTo(map);
   tempPos = e.latlng;
-  const o = other();
-  openSheet(`<h2>Neue Quest für ${esc(o.name)}</h2>
+  const tname = soloOn() ? 'dich' : esc(other().name);
+  openSheet(`<h2>Neue Quest für ${tname}</h2>
     <form id="f-quest" class="sheet-form" style="display:flex;flex-direction:column;gap:14px">
       <label>Titel<input type="text" id="qt" maxlength="60" placeholder="Bring mir Kaffee" required autocomplete="off"></label>
       <label>Was soll er oder sie tun?<textarea id="qd" maxlength="300" placeholder="Iced Americano bitte. Ich bin so müde."></textarea></label>
@@ -538,11 +541,21 @@ function resizeImage(file, cb) {
 
 const actions = {
   tab: el => setView(el.dataset.v),
+  'self-done': el => run(async () => {
+    const q = S.quests.find(x => x.id === el.dataset.id); if (!q) return;
+    await db(sb.from('quests').update({status:'done', done_at:new Date().toISOString()}).eq('id', q.id));
+    await logAct(`${S.me.name} hat „${q.title}“ erledigt (+${q.reward} Credits).`);
+    hideCard(); await refresh(); toast(`+${q.reward} Credits`);
+  }),
+  mode: el => { soloPref = el.dataset.v === 'solo'; try { localStorage.setItem('sq-solo', soloPref ? '1' : '0'); } catch (e) {} closeSheet(); hideCard(); renderAll(); toast(soloPref ? 'Solo-Modus an' : 'Modus mit Partner'); },
   layers: () => $('#layerMenu').classList.toggle('show'),
   base: el => { setBase(el.dataset.v); $('#layerMenu').classList.remove('show'); },
   settings: () => openSheet(`<h2>Einstellungen</h2>
     <form id="f-settings" style="display:flex;flex-direction:column;gap:14px">
       <label>Dein Name<input type="text" id="n1" maxlength="20" value="${esc(S.me.name)}" required></label>
+      <div style="display:flex;flex-direction:column;gap:8px"><span style="font-weight:600;font-size:14px;color:var(--muted)">Modus</span>
+        <div class="chips"><button type="button" data-a="mode" data-v="duo" class="${soloOn() ? '' : 'on'}" ${S.partner ? '' : 'disabled'}>Mit Partner</button><button type="button" data-a="mode" data-v="solo" class="${soloOn() ? 'on' : ''}">Solo</button></div>
+        <p>${S.partner ? 'Im Solo-Modus gibst du dir Quests und Belohnungen selbst.' : 'Ohne Partner läuft die App im Solo-Modus. Quests und Belohnungen gehen an dich selbst.'}</p></div>
       ${inviteHTML()}
       <button type="submit" class="btn primary">Speichern</button>
       <button type="button" class="btn ghost danger" data-a="logout">Abmelden</button>
@@ -609,9 +622,10 @@ const actions = {
   }),
   redeem: el => run(async () => {
     const c = S.wallet.find(w => w.id === el.dataset.id); if (!c) return;
-    await db(sb.from('wallet').update({redeemed_at:new Date().toISOString()}).eq('id', c.id));
+    const now = new Date().toISOString();
+    await db(sb.from('wallet').update(c.owner === c.buyer ? {redeemed_at:now, delivered_at:now} : {redeemed_at:now}).eq('id', c.id));
     await logAct(`${S.me.name} löst „${c.title}“ ein.`);
-    await refresh(); toast(`${U(c.owner).name} wird benachrichtigt`);
+    await refresh(); toast(c.owner === c.buyer ? 'Gönn dir!' : `${U(c.owner).name} wird benachrichtigt`);
   }),
   deliver: el => run(async () => {
     const c = S.wallet.find(w => w.id === el.dataset.id); if (!c) return;
@@ -647,10 +661,11 @@ document.addEventListener('submit', e => {
   const id = e.target.id;
   if (id === 'f-quest') run(async () => {
     const title = $('#qt').value.trim(); if (!title || !tempPos) return;
-    await db(sb.from('quests').insert({couple_id:S.couple, from_user:S.me.id, to_user:S.partner.id, title, descr:$('#qd').value.trim(),
+    const solo = soloOn();
+    await db(sb.from('quests').insert({couple_id:S.couple, from_user:S.me.id, to_user:solo ? S.me.id : S.partner.id, title, descr:$('#qd').value.trim(),
       reward:Math.max(5, parseInt($('#qr').value, 10) || 50), lat:tempPos.lat, lng:tempPos.lng}));
-    await logAct(`${S.me.name} schickt ${S.partner.name} auf „${title}“.`);
-    closeSheet(); await refresh(); toast(`Quest an ${S.partner.name} gesendet`);
+    await logAct(solo ? `${S.me.name} nimmt sich „${title}“ vor.` : `${S.me.name} schickt ${S.partner.name} auf „${title}“.`);
+    closeSheet(); await refresh(); toast(solo ? 'Quest angelegt' : `Quest an ${S.partner.name} gesendet`);
   });
   else if (id === 'f-finish') run(async () => {
     const q = S.quests.find(x => x.id === finishId); if (!q) return;
@@ -738,7 +753,6 @@ async function enter() {
   renderAll(); subscribe();
   const open = S.quests.filter(q => q.status !== 'done');
   if (open.length) map.fitBounds(L.latLngBounds(open.map(q => [q.lat, q.lng])).pad(.4), {maxZoom:16});
-  if (!S.partner) { setView('quests'); }
 }
 
 /* ---------- Start ---------- */
