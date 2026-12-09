@@ -159,6 +159,12 @@ svg.ic.fill{fill:currentColor;stroke:none}
 .prow{display:flex;gap:10px;align-items:center;justify-content:space-between;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
 .prow b{display:block}.prow small{color:var(--muted);overflow-wrap:anywhere}
 
+#xpPop{position:fixed;z-index:2600;left:50%;bottom:calc(112px + env(safe-area-inset-bottom));transform:translate(-50%,14px);width:min(86vw,340px);background:var(--panel-2);border:1px solid var(--pink);border-radius:14px;padding:10px 14px;display:flex;flex-direction:column;gap:6px;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s;box-shadow:0 8px 30px rgba(0,0,0,.45)}
+#xpPop.show{opacity:1;transform:translate(-50%,0)}
+#xpPop b{font-family:var(--display);font-size:22px;color:var(--mint)}
+#xpPop span{color:var(--muted);font-size:14px}
+#xpPop .bar i{transition:width 1.1s cubic-bezier(.2,.8,.2,1)}
+@media (prefers-reduced-motion:reduce){#xpPop,#xpPop .bar i{transition:none}}
 .hero{position:relative;border-radius:14px;overflow:hidden;border:1px solid var(--line)}
 .hero svg{display:block;width:100%;height:auto}
 .hero.pop svg{animation:pop .7s cubic-bezier(.2,1.4,.4,1)}
@@ -309,6 +315,7 @@ input[type=email],input[type=password]{background:var(--bg);border:1px solid var
 
   <div id="backdrop"><div id="sheet" role="dialog" aria-modal="true"></div></div>
   <div id="toast" role="status" aria-live="polite"></div>
+  <div id="xpPop" role="status" aria-live="polite"></div>
   <div id="auth" role="dialog" aria-modal="true" aria-label="Anmelden"></div>
 </div>
 
@@ -587,35 +594,51 @@ let pickedIcon = '';
 const LV_XP = [0, 100, 300, 600, 1000, 1600, 2500, 4000];
 const LV_DUO = ['Funke', 'Erstes Date', 'Verliebt', 'Zusammen unterwegs', 'Eingespieltes Team', 'Traumpaar', 'Seelenverwandte', 'Liebes-Legende'];
 const LV_SOLO = ['Frisch gestartet', 'Ordnungs-Lehrling', 'Alltags-Profi', 'Organisations-Talent', 'Haushalts-Boss', 'Power-Haushalt', 'Alltags-Legende', 'Meister des Alltags'];
-const LV_HOUSE = ['Lagerfeuer', 'Zelt', 'Hütte', 'Häuschen', 'Haus mit Garten', 'Traumhaus', 'Villa', 'Schloss'];
+const LV_HOUSE = ['Mini-Zelt', 'Familienzelt', 'Wohnwagen', 'Bungalow', 'Modernes Haus', 'Haus mit Garage', 'Villa mit Pool', 'Strandvilla'];
 const doneSum = f => S.quests.filter(q => q.status === 'done' && f(q)).reduce((a, q) => a + q.reward, 0);
 const xpMe = () => doneSum(q => q.to_user === S.me.id);
 const xpOther = () => S.partner ? doneSum(q => q.to_user === S.partner.id) : 0;
 const levelOf = xp => LV_XP.reduce((l, t, i) => xp >= t ? i + 1 : l, 1);
 const gameXP = () => soloOn() ? xpMe() : doneSum(() => true);
 const gameNames = () => soloOn() ? LV_SOLO : LV_DUO;
-function gameInfo() {
-  const xp = gameXP(), lv = levelOf(xp), cur = LV_XP[lv - 1], nxt = LV_XP[lv];
+function infoFor(xp) {
+  const lv = levelOf(xp), cur = LV_XP[lv - 1], nxt = LV_XP[lv];
   return {xp, lv, cur, nxt, pct: nxt ? Math.round((xp - cur) / (nxt - cur) * 100) : 100, name:gameNames()[lv - 1]};
 }
+const gameInfo = () => infoFor(gameXP());
 function houseSVG(lv, solo) {
-  const wall = '#f3e9dc', roof = '#ff5fa2', glass = '#5ff5d1', wood = '#6b4a35', gold = '#ffd166';
-  const flag = solo
-    ? `<path d="M0 0l3.2 6.6 7.2 1-5.2 5 1.2 7.2L0 16.400l-6.400 3.400 1.200-7.200-5.200-5 7.200-1z" transform="translate(172 38) scale(.9)" fill="${gold}"/>`
-    : `<path d="M172 40c-4-6-13-2-9 5 2 3 9 8 9 8s7-5 9-8c4-7-5-11-9-5z" fill="${roof}"/>`;
-  let g = `<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#14163a"/><stop offset="1" stop-color="#3a3f87"/></linearGradient></defs>
+  const skin = '#f2c9a0', gold = '#ffd23f', glass = '#8fe3ff', pink = '#ff5fa2', mint = '#2fd9b0', dark = '#2b2f45';
+  /* Person: Füße bei (x, y). col = Shirt, hair = Haarfarbe. */
+  const man = (x, y, col, hair, s = 1) => `<g transform="translate(${x} ${y}) scale(${s})"><rect x="-3.600" y="-9" width="3" height="9" rx="1.200" fill="#2b3a67"/><rect x=".600" y="-9" width="3" height="9" rx="1.200" fill="#2b3a67"/><rect x="-5" y="-21" width="10" height="13" rx="4" fill="${col}"/><circle cx="0" cy="-27" r="5.200" fill="${skin}"/><path d="M-5.400 -27.500a5.400 5.400 0 0 1 10.800 0c-2-2.200-8-2.600-10.800 0z" fill="${hair}"/></g>`;
+  const woman = (x, y, col, hair, s = 1) => `<g transform="translate(${x} ${y}) scale(${s})"><rect x="-3" y="-8" width="2.400" height="8" rx="1" fill="${skin}"/><rect x=".600" y="-8" width="2.400" height="8" rx="1" fill="${skin}"/><path d="M-4 -21h8l3.500 14h-15z" fill="${col}"/><circle cx="0" cy="-27" r="5.200" fill="${skin}"/><path d="M-6 -22c-1-8 2-12 6-12s7 4 6 12c-1-3-2-5-3-6-3 1-6 1-9 0-1 1-2 3-3 6z" fill="${hair}"/></g>`;
+  const heart = (x, y, s = 1) => `<path transform="translate(${x} ${y}) scale(${s})" d="M0 4C-9-2-5-9 0-4 5-9 9-2 0 4z" fill="${pink}"/>`;
+  const people = (x, y, s = 1, gap = 17) => solo
+    ? woman(x, y, pink, '#5a3a24', s)
+    : man(x - gap / 2, y, '#3d7be0', '#2d2118', s) + woman(x + gap / 2, y, pink, '#5a3a24', s) + heart(x, y - 42 * s, .9 * s);
+  const palm = (x, y, s = 1) => `<g transform="translate(${x} ${y}) scale(${s})"><path d="M0 0C2-14 2-28 6-42" stroke="#8a5a34" stroke-width="4.500" fill="none" stroke-linecap="round"/><g fill="#2f9e57"><path d="M6 -42C-6-50-16-46-24-38-14-42-6-42 6-42z"/><path d="M6 -42C0-56-8-60-18-58-8-54-2-50 6-42z"/><path d="M6 -42C14-56 24-56 32-50 22-50 14-46 6-42z"/><path d="M6 -42C20-44 30-38 34-30 24-36 14-38 6-42z"/></g><circle cx="5" cy="-40" r="2.200" fill="#6b4226"/><circle cx="9" cy="-39" r="2.200" fill="#6b4226"/></g>`;
+  const tree = (x, y, s = 1) => `<g transform="translate(${x} ${y}) scale(${s})"><rect x="-3" y="-22" width="6" height="22" fill="#7a5233"/><circle cx="0" cy="-34" r="17" fill="#2f9e57"/><circle cx="-9" cy="-28" r="10" fill="#3db46a"/><circle cx="8" cy="-40" r="9" fill="#3db46a"/></g>`;
+  const bush = (x, y, s = 1) => `<g transform="translate(${x} ${y}) scale(${s})"><circle cx="0" cy="-6" r="8" fill="#2f9e57"/><circle cx="-8" cy="-3" r="6" fill="#3db46a"/><circle cx="8" cy="-3" r="6" fill="#3db46a"/></g>`;
+  const sunbed = (x, y, lying) => `<g transform="translate(${x} ${y})"><path d="M0 -4h30l12 -2" stroke="#fff" stroke-width="5" stroke-linecap="round" fill="none"/><path d="M0 -4L-8 -16" stroke="#fff" stroke-width="5" stroke-linecap="round"/><path d="M4 0v-4M36 0v-4" stroke="#fff" stroke-width="2.500"/>${lying ? lying : ''}</g>`;
+  const lyingPerson = (shirt, hair, female) => `<rect x="2" y="-13" width="20" height="8" rx="4" fill="${shirt}"/><rect x="22" y="-12" width="22" height="6" rx="3" fill="${female ? skin : '#2b3a67'}"/><circle cx="-4" cy="-15" r="5.200" fill="${skin}"/><path d="M-9.500 -16a5.400 5.400 0 0 1 8 -4.500c1 .8 1.800 2 2 3.500-3-2-6.500-1.600-10-1z" fill="${hair}"/>`;
+  const car = (x, y) => `<g transform="translate(${x} ${y})"><path d="M0 -10c0-5 3-7 8-8l10-6c3-2 6-2 9-2h14c4 0 7 1 10 4l6 6c5 1 8 3 8 6v6z" fill="#ff4d6d"/><path d="M20 -22l6-4h12l5 7h-23z" fill="${glass}"/><circle cx="14" cy="-3" r="6.500" fill="${dark}"/><circle cx="14" cy="-3" r="2.500" fill="#bbb"/><circle cx="52" cy="-3" r="6.500" fill="${dark}"/><circle cx="52" cy="-3" r="2.500" fill="#bbb"/></g>`;
+
+  let g = `<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4aa8f0"/><stop offset="1" stop-color="#cdeeff"/></linearGradient><radialGradient id="sun"><stop offset="0" stop-color="#fff6b0"/><stop offset="1" stop-color="#ffd23f" stop-opacity="0"/></radialGradient></defs>
     <rect width="320" height="200" rx="14" fill="url(#sky)"/>
-    <g fill="#fff" opacity=".8"><circle cx="40" cy="26" r="1.4"/><circle cx="96" cy="14" r="1"/><circle cx="250" cy="22" r="1.4"/><circle cx="290" cy="48" r="1"/><circle cx="210" cy="12" r="1"/></g>
-    <circle cx="270" cy="32" r="12" fill="#fdf3c8"/><circle cx="276" cy="29" r="11" fill="#20245a"/>
-    <path d="M0 150Q80 138 160 148T320 146V200H0z" fill="#1c4a47"/><rect y="156" width="320" height="44" fill="#173b3c"/>`;
-  if (lv <= 4) g += `<g transform="translate(262 150)"><path d="M-10 0l20-4M-10-4l20 4" stroke="${wood}" stroke-width="4" stroke-linecap="round"/><path d="M0-6c-7-6-3-14 0-20 3 6 7 12 0 20z" fill="${gold}"/><path d="M0-6c-3-3-1-8 0-11 2 3 3 7 0 11z" fill="#ff7b4a"/></g>`;
-  if (lv === 2) g += `<path d="M105 150L160 92 215 150z" fill="${roof}"/><path d="M160 92L148 150h24z" fill="#9c2f63"/><path d="M160 92v58" stroke="#fff" stroke-opacity=".3"/>`;
-  if (lv === 3) g += `<rect x="115" y="115" width="90" height="35" fill="${wood}"/><path d="M105 117L160 82 215 117z" fill="#4a3226"/><rect x="150" y="125" width="20" height="25" fill="#2f1f17"/><rect x="124" y="124" width="16" height="14" fill="${glass}"/><rect x="180" y="124" width="16" height="14" fill="${glass}"/>`;
-  if (lv >= 4) g += `<rect x="190" y="62" width="14" height="30" fill="#8a8fb8"/><rect x="105" y="100" width="110" height="50" fill="${wall}"/><path d="M95 102L160 56 225 102z" fill="${roof}"/><rect x="150" y="120" width="20" height="30" fill="${wood}"/><circle cx="165" cy="136" r="1.6" fill="${gold}"/><rect x="118" y="110" width="22" height="20" fill="${glass}"/><rect x="180" y="110" width="22" height="20" fill="${glass}"/><path d="M118 120h22M129 110v20M180 120h22M191 110v20" stroke="${wall}" stroke-width="1.5"/>`;
-  if (lv >= 5) g += `<g stroke="${wall}" stroke-width="3" stroke-linecap="round"><path d="M20 146h70M230 146h30"/></g><g fill="${wall}"><rect x="24" y="138" width="3" height="12"/><rect x="48" y="138" width="3" height="12"/><rect x="72" y="138" width="3" height="12"/><rect x="236" y="138" width="3" height="12"/></g><rect x="52" y="116" width="6" height="34" fill="${wood}"/><circle cx="55" cy="106" r="19" fill="#2e8b57"/><circle cx="48" cy="112" r="11" fill="#37a066"/><g><circle cx="120" cy="153" r="3" fill="${roof}"/><circle cx="136" cy="155" r="3" fill="${gold}"/><circle cx="184" cy="154" r="3" fill="${roof}"/><circle cx="200" cy="152" r="3" fill="${gold}"/></g>`;
-  if (lv >= 6) g += `<rect x="218" y="118" width="48" height="32" fill="${wall}"/><rect x="214" y="112" width="56" height="8" fill="${roof}"/><rect x="226" y="126" width="32" height="24" fill="#c7bdb0"/><path d="M226 134h32M226 142h32" stroke="#a89d90"/><path d="M160 56V30" stroke="#fff" stroke-width="2"/>${flag}`;
-  if (lv >= 7) g += `<ellipse cx="160" cy="178" rx="48" ry="11" fill="${glass}" opacity=".85"/><ellipse cx="160" cy="178" rx="48" ry="11" fill="none" stroke="#fff" stroke-opacity=".6"/><g fill="${gold}"><circle cx="100" cy="146" r="3"/><circle cx="218" cy="146" r="3"/><circle cx="30" cy="132" r="2"/><circle cx="296" cy="128" r="2"/></g><g fill="${gold}" opacity=".9"><path d="M92 40l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/><path d="M236 58l1.500 4 4 1.500-4 1.500-1.500 4-1.500-4-4-1.500 4-1.500z"/></g>`;
-  if (lv >= 8) g += `<rect x="12" y="76" width="26" height="74" fill="${wall}"/><path d="M6 78L25 46 44 78z" fill="${roof}"/><rect x="21" y="92" width="8" height="12" fill="${glass}"/><rect x="274" y="76" width="26" height="74" fill="${wall}"/><path d="M268 78L287 46 306 78z" fill="${roof}"/><rect x="283" y="92" width="8" height="12" fill="${glass}"/><path d="M25 46V34M287 46V34" stroke="#fff" stroke-width="1.5"/><path d="M25 34l12 4-12 4z M287 34l12 4-12 4z" fill="${gold}"/>`;
+    <circle cx="262" cy="38" r="${lv >= 7 ? 46 : 38}" fill="url(#sun)"/><circle cx="262" cy="38" r="${lv >= 7 ? 17 : 14}" fill="${gold}"/>
+    <g fill="#fff" opacity=".92"><ellipse cx="60" cy="34" rx="22" ry="7"/><ellipse cx="76" cy="29" rx="14" ry="7"/><ellipse cx="170" cy="22" rx="18" ry="6"/><ellipse cx="182" cy="18" rx="11" ry="6"/></g>`;
+  if (lv === 8) g += `<rect y="104" width="320" height="46" fill="#1fa2dd"/><rect y="104" width="320" height="3" fill="#8fe3ff"/><g stroke="#fff" stroke-opacity=".55" stroke-width="1.500" fill="none"><path d="M20 118q6-3 12 0t12 0M150 126q6-3 12 0t12 0M240 114q6-3 12 0t12 0M80 134q6-3 12 0t12 0"/></g><path d="M0 148Q80 140 160 146T320 142V200H0z" fill="#f4dca4"/><path d="M0 160Q90 152 170 158T320 154V200H0z" fill="#edd195" opacity=".7"/>`;
+  else g += `<path d="M0 144Q80 136 160 143T320 140V200H0z" fill="#4fb768"/><path d="M0 158Q90 150 170 156T320 153V200H0z" fill="#42a65b"/>`;
+
+  if (lv === 1) g += `<path d="M82 152L116 112 150 152z" fill="#ff8a3d"/><path d="M116 112L106 152h20z" fill="#7a3a14"/><path d="M116 112V98" stroke="${dark}" stroke-width="2"/><path d="M116 98l10 3-10 3z" fill="${pink}"/><path d="M82 152h68" stroke="#d96a1f" stroke-width="3"/>${people(205, 160)}`;
+  if (lv === 2) g += `<path d="M48 152L104 96 160 152z" fill="#3d7be0"/><path d="M104 96L88 152h32z" fill="#1f4aa8"/><path d="M104 96L74 152h14z" fill="#5a95f0"/><path d="M104 96V82" stroke="${dark}" stroke-width="2"/><path d="M104 82l12 4-12 4z" fill="${gold}"/><path d="M48 152h112" stroke="#1f4aa8" stroke-width="3"/><g transform="translate(222 152)"><path d="M-9 0l18-4M-9-4l18 4" stroke="#6b4226" stroke-width="3.500" stroke-linecap="round"/><path d="M0-5c-7-6-3-14 0-20 3 6 7 12 0 20z" fill="#ff9a2e"/><path d="M0-5c-3-3-1-8 0-11 2 3 3 7 0 11z" fill="${gold}"/></g>${solo ? woman(200, 164, pink, '#5a3a24') : man(195, 164, '#3d7be0', '#2d2118') + woman(250, 164, pink, '#5a3a24') + heart(222, 118, .9)}<path d="M104 96Q150 112 200 120" stroke="${dark}" stroke-width="1" fill="none"/><g fill="${gold}"><circle cx="124" cy="104" r="2"/><circle cx="148" cy="111" r="2"/><circle cx="174" cy="117" r="2"/></g>`;
+  if (lv === 3) g += `<path d="M40 142L72 138" stroke="${dark}" stroke-width="3"/><rect x="70" y="100" width="140" height="48" rx="18" fill="#f6f2ea"/><rect x="72" y="124" width="136" height="8" fill="${pink}"/><rect x="86" y="110" width="34" height="18" rx="4" fill="${glass}"/><rect x="132" y="110" width="22" height="18" rx="4" fill="${glass}"/><rect x="166" y="108" width="24" height="40" rx="4" fill="#dcd5c6"/><rect x="170" y="112" width="16" height="14" rx="3" fill="${glass}"/><circle cx="188" cy="132" r="1.600" fill="${dark}"/><circle cx="116" cy="150" r="11" fill="${dark}"/><circle cx="116" cy="150" r="4.500" fill="#bbb"/><path d="M196 100l22 0 8 20h-30z" fill="${pink}" opacity=".95"/><path d="M200 120v28M222 120v28" stroke="${dark}" stroke-width="2"/><g fill="${gold}"><circle cx="226" cy="118" r="2"/><circle cx="238" cy="112" r="2"/><circle cx="250" cy="118" r="2"/></g><path d="M226 118Q238 108 250 118" stroke="${dark}" stroke-width="1" fill="none"/>${people(250, 166)}`;
+  if (lv === 4) g += `<rect x="70" y="96" width="120" height="54" fill="#f6f0e4"/><path d="M62 98h136l-8-12H70z" fill="#a8483d"/><rect x="82" y="108" width="46" height="28" rx="2" fill="${glass}"/><path d="M105 108v28M82 122h46" stroke="#fff" stroke-width="2"/><rect x="146" y="106" width="20" height="44" fill="${pink}"/><circle cx="161" cy="130" r="1.800" fill="${gold}"/><rect x="172" y="114" width="12" height="14" fill="${glass}"/><path d="M144 104h24l-2 4h-20z" fill="${dark}"/>${bush(76, 152)}${bush(184, 152, .9)}<g fill="${pink}"><circle cx="60" cy="150" r="2.500"/><circle cx="52" cy="152" r="2.500"/></g>${people(228, 166)}`;
+  if (lv === 5) g += `<rect x="62" y="90" width="76" height="60" fill="#f6f0e4"/><rect x="56" y="84" width="88" height="7" fill="${dark}"/><rect x="138" y="108" width="62" height="42" fill="#3d4466"/><rect x="132" y="102" width="74" height="7" fill="${dark}"/><rect x="72" y="100" width="54" height="38" fill="${glass}"/><path d="M99 100v38M72 119h54" stroke="#fff" stroke-width="2"/><path d="M76 134l16-28" stroke="#fff" stroke-opacity=".5" stroke-width="5"/><rect x="156" y="116" width="18" height="34" fill="#a8703d"/><rect x="180" y="118" width="14" height="14" fill="${glass}"/>${tree(32, 154)}${bush(212, 152)}<path d="M156 150l-6 14h30l-4-14z" fill="#d8d2c4"/>${people(248, 166)}`;
+  if (lv === 6) g += `<rect x="26" y="90" width="76" height="60" fill="#f6f0e4"/><rect x="20" y="84" width="88" height="7" fill="${dark}"/><rect x="102" y="108" width="100" height="42" fill="#3d4466"/><rect x="96" y="102" width="112" height="7" fill="${dark}"/><rect x="36" y="100" width="54" height="38" fill="${glass}"/><path d="M63 100v38M36 119h54" stroke="#fff" stroke-width="2"/><rect x="116" y="118" width="76" height="32" fill="#e5e0d4"/><path d="M116 126h76M116 134h76M116 142h76" stroke="#bdb7a8" stroke-width="1.500"/>${car(166, 168)}${palm(228, 152, .8)}${bush(10, 152, .8)}${people(262, 168, 1)}`;
+  if (lv === 7) g += `<rect x="40" y="76" width="130" height="34" fill="#f6f0e4"/><rect x="34" y="70" width="142" height="7" fill="${dark}"/><rect x="24" y="108" width="160" height="42" fill="#fff"/><rect x="18" y="102" width="172" height="7" fill="${dark}"/><rect x="48" y="84" width="82" height="20" fill="${glass}"/><rect x="34" y="116" width="116" height="26" fill="${glass}"/><path d="M62 84v20M96 84v20M70 116v26M110 116v26" stroke="#fff" stroke-width="2"/><rect x="158" y="116" width="18" height="34" fill="#a8703d"/><rect x="92" y="156" width="150" height="30" rx="14" fill="#fff"/><rect x="97" y="161" width="140" height="20" rx="10" fill="#35c7ef"/><path d="M110 168q8-3 16 0t16 0M166 174q8-3 16 0t16 0" stroke="#fff" stroke-opacity=".7" stroke-width="2" fill="none"/>${palm(262, 156, .95)}${palm(206, 150, .7)}${people(62, 172, 1)}`;
+  if (lv === 8) g += `<rect x="6" y="64" width="112" height="32" fill="#f6f0e4"/><rect x="0" y="58" width="124" height="7" fill="${dark}"/><rect x="0" y="96" width="140" height="44" fill="#fff"/><rect x="-6" y="90" width="152" height="7" fill="${dark}"/><rect x="16" y="72" width="76" height="18" fill="${glass}"/><rect x="8" y="104" width="104" height="28" fill="${glass}"/><path d="M34 72v18M62 72v18M32 104v28M58 104v28M84 104v28" stroke="#fff" stroke-width="2"/><rect x="26" y="150" width="104" height="30" rx="14" fill="#fff"/><rect x="31" y="155" width="94" height="20" rx="10" fill="#35c7ef"/><path d="M44 162q8-3 16 0t16 0" stroke="#fff" stroke-opacity=".7" stroke-width="2" fill="none"/>${palm(152, 154, .95)}${palm(310, 152, .9)}<path d="M236 150v-34" stroke="#f6f0e4" stroke-width="2.500"/><path d="M212 118a24 14 0 0 1 48 0z" fill="${pink}"/><path d="M236 118l-12-12M236 118l12-12" stroke="#fff" stroke-width="2" opacity=".6"/>` +
+    (solo ? sunbed(206, 176, lyingPerson(pink, '#5a3a24', true)) + `<circle cx="266" cy="170" r="4" fill="#ff9a2e"/>`
+          : sunbed(192, 176, lyingPerson('#3d7be0', '#2d2118', false)) + sunbed(246, 176, lyingPerson(pink, '#5a3a24', true)) + heart(232, 140, 1.100));
   return `<svg viewBox="0 0 320 200" role="img" aria-label="${LV_HOUSE[lv - 1]}" class="house">${g}</svg>`;
 }
 function profileHTML() {
@@ -634,15 +657,24 @@ function profileHTML() {
     <button type="button" class="btn block" data-a="close-sheet">Schließen</button>`;
 }
 function currentLevel() { return gameInfo().lv; }
+let xpPopTimer;
 function checkLevelUp(silent) {
-  const key = 'sq-lvl-' + S.me.id + (soloOn() ? 's' : 'd'), cur = currentLevel();
-  let prev = NaN;
-  try { prev = parseInt(localStorage.getItem(key), 10); localStorage.setItem(key, String(cur)); } catch (e) {}
-  if (!silent && prev && cur > prev) {
-    const g = gameInfo();
-    openSheet(`<div class="hero pop">${houseSVG(g.lv, soloOn())}</div><h2>Stufe ${g.lv} geschafft!</h2><p style="text-align:center;color:var(--mint);font-weight:700;font-size:18px">${esc(g.name)}</p>
+  const mode = soloOn() ? 's' : 'd', kx = 'sq-xp-' + S.me.id + mode;
+  const now = gameXP();
+  let before = NaN;
+  try { before = parseInt(localStorage.getItem(kx), 10); localStorage.setItem(kx, String(now)); } catch (e) {}
+  if (silent || isNaN(before) || now <= before) return;
+  const a = infoFor(before), g = infoFor(now), gain = now - before;
+  if (g.lv > a.lv) {
+    openSheet(`<div class="hero pop">${houseSVG(g.lv, soloOn())}</div><h2>Stufe ${g.lv} geschafft!</h2><p style="text-align:center;color:var(--mint);font-weight:700;font-size:18px">${esc(g.name)} · +${gain} Punkte</p>
       <p style="text-align:center">${soloOn() ? 'Dein Alltag läuft. Weiter so.' : 'Ihr habt euch ein Stück weiter zusammen hochgespielt.'}</p><button type="button" class="btn primary block" data-a="close-sheet">Weiter</button>`);
+    return;
   }
+  const pop = $('#xpPop');
+  pop.innerHTML = `<b>+${gain} Punkte</b><span>Stufe ${g.lv} · ${esc(g.name)}</span><div class="bar"><i style="width:${a.pct}%"></i></div>`;
+  pop.classList.add('show');
+  requestAnimationFrame(() => requestAnimationFrame(() => { const i = pop.querySelector('.bar i'); if (i) i.style.width = g.pct + '%'; }));
+  clearTimeout(xpPopTimer); xpPopTimer = setTimeout(() => pop.classList.remove('show'), 3600);
 }
 
 /* ---------- Quest card ---------- */
