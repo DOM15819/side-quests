@@ -147,6 +147,18 @@ svg.ic.fill{fill:currentColor;stroke:none}
 .iconpick button.auto{display:flex;align-items:center;gap:6px;font-weight:600;font-size:14px}
 .iconpick button.on{border-color:var(--mint);color:var(--mint);background:#363a77}
 
+.pin .cnt{position:absolute;top:-8px;right:-8px;min-width:22px;height:22px;border-radius:11px;background:#fff;color:#14163a;font-weight:700;font-size:13px;display:grid;place-items:center;padding:0 5px;box-shadow:0 2px 6px rgba(0,0,0,.5)}
+.pin{position:relative}
+.clist{display:flex;flex-direction:column;max-height:46vh;overflow-y:auto;margin:0 -6px}
+.citem{display:flex;align-items:center;gap:10px;background:transparent;border:0;border-top:1px solid var(--line);padding:12px 6px;text-align:left;cursor:pointer;color:var(--text);min-height:56px;width:100%}
+.citem .qi{margin:0}
+.citem .ct{flex:1;min-width:0}
+.citem b{display:block;font-family:var(--display);text-transform:uppercase;letter-spacing:.02em;font-size:17px;font-weight:600;overflow-wrap:anywhere}
+.citem small{color:var(--muted)}
+.saved-tag{display:inline-block;margin-left:8px;font-size:11px;font-weight:700;color:#052a22;background:var(--mint);border-radius:999px;padding:1px 8px;vertical-align:2px}
+.prow{display:flex;gap:10px;align-items:center;justify-content:space-between;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.prow b{display:block}.prow small{color:var(--muted);overflow-wrap:anywhere}
+
 /* Quest card */
 .quest{background:var(--panel);border-top:3px solid var(--pink);border-radius:6px;padding:12px 14px 14px;display:flex;flex-direction:column;gap:8px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
 .quest.by-me{border-top-color:var(--mint)}
@@ -321,20 +333,22 @@ async function db(p) { const r = await p; if (r.error) throw r.error; return r.d
 async function logAct(text) { await db(sb.from('activity').insert({couple_id:S.couple, text})); }
 
 async function fetchAll() {
-  const [members, quests, offers, wallet, log, couple] = await Promise.all([
+  const [members, quests, offers, wallet, log, couple, placesRes] = await Promise.all([
     db(sb.from('members').select('user_id,name,couple_id')),
     db(sb.from('quests').select('*').order('created_at', {ascending:false})),
     db(sb.from('offers').select('*').order('created_at', {ascending:true})),
     db(sb.from('wallet').select('*').order('bought_at', {ascending:false})),
     db(sb.from('activity').select('*').order('created_at', {ascending:false}).limit(40)),
-    db(sb.from('couples').select('id,code').limit(1))
+    db(sb.from('couples').select('id,code').limit(1)),
+    sb.from('places').select('*').order('created_at', {ascending:true})
   ]);
   const uidNow = (await sb.auth.getUser()).data.user.id;
   const mine = members.find(m => m.user_id === uidNow);
   if (!mine) return false;
   const p = members.find(m => m.user_id !== uidNow);
   S = {me:{id:uidNow, name:mine.name}, partner:p ? {id:p.user_id, name:p.name} : null,
-       couple:mine.couple_id, code:(couple[0] || {}).code || '', quests, offers, wallet, log};
+       couple:mine.couple_id, code:(couple[0] || {}).code || '', quests, offers, wallet, log,
+       places:placesRes.error ? [] : placesRes.data, placesOk:!placesRes.error};
   return true;
 }
 function attentionKeys() {
@@ -397,19 +411,51 @@ function setBase(k) {
 }
 
 const pinLayer = L.layerGroup().addTo(map);
-let userPos = null, userMarker = null, tempMarker = null, placing = false, openCardId = null;
+let userPos = null, userMarker = null, tempMarker = null, placing = false, openCardId = null, openCluster = null;
 
 function pinIcon(cls, inner) {
   return L.divIcon({className:'', html:`<div class="pin ${cls}">${inner}</div>`, iconSize:[40,40], iconAnchor:[20,20]});
 }
 function renderPins() {
   pinLayer.clearLayers();
+  const groups = [], R = 46; // Pins näher als 46 Pixel werden zusammengefasst
   S.quests.filter(q => q.status !== 'done').forEach(q => {
-    const cls = q.status === 'pending' ? 'pending' : (q.to_user === S.me.id ? 'for-me' : 'by-me');
-    const inner = q.status === 'pending' ? ICONS.check : qIconSVG(iconFor(q));
-    L.marker([q.lat, q.lng], {icon:pinIcon(cls, inner), keyboard:true, title:q.title})
-      .on('click', () => showCard(q.id)).addTo(pinLayer);
+    const pt = map.latLngToContainerPoint([q.lat, q.lng]);
+    const g = groups.find(x => Math.hypot(x.pt.x - pt.x, x.pt.y - pt.y) < R);
+    if (g) g.qs.push(q); else groups.push({pt, qs:[q]});
   });
+  groups.forEach(g => {
+    const cls = q => q.status === 'pending' ? 'pending' : (q.to_user === S.me.id ? 'for-me' : 'by-me');
+    if (g.qs.length === 1) {
+      const q = g.qs[0];
+      const inner = q.status === 'pending' ? ICONS.check : qIconSVG(iconFor(q));
+      L.marker([q.lat, q.lng], {icon:pinIcon(cls(q), inner), keyboard:true, title:q.title})
+        .on('click', () => { openCluster = null; showCard(q.id); }).addTo(pinLayer);
+      return;
+    }
+    const lat = g.qs.reduce((a, q) => a + q.lat, 0) / g.qs.length, lng = g.qs.reduce((a, q) => a + q.lng, 0) / g.qs.length;
+    const keys = new Set(g.qs.map(iconFor));
+    const c = g.qs.some(q => q.status === 'open' && q.to_user === S.me.id) ? 'for-me' : g.qs.every(q => q.status === 'pending') ? 'pending' : 'by-me';
+    const icon = L.divIcon({className:'', html:`<div class="pin ${c}">${qIconSVG(keys.size === 1 ? [...keys][0] : 'heart')}<span class="cnt">${g.qs.length}</span></div>`, iconSize:[40,40], iconAnchor:[20,20]});
+    L.marker([lat, lng], {icon, keyboard:true, title:`${g.qs.length} Quests`}).on('click', () => {
+      const spread = Math.max(...g.qs.map(q => metersBetween(g.qs[0], {lat:q.lat, lng:q.lng})));
+      if (spread > 40 && map.getZoom() < 17) { map.fitBounds(L.latLngBounds(g.qs.map(q => [q.lat, q.lng])).pad(.5), {maxZoom:18}); return; }
+      showCluster(g.qs.map(q => q.id));
+    }).addTo(pinLayer);
+  });
+}
+map.on('zoomend', () => renderPins());
+function showCluster(ids) {
+  const qs = ids.map(id => S.quests.find(q => q.id === id)).filter(q => q && q.status !== 'done');
+  if (!qs.length) return hideCard();
+  if (qs.length === 1) { openCluster = null; return showCard(qs[0].id); }
+  openCluster = qs.map(q => q.id); openCardId = null;
+  $('#placeCard').classList.remove('show');
+  const tag = q => q.status === 'pending' ? 'Wartet auf Bestätigung' : (q.from_user === q.to_user ? 'Für dich selbst' : (q.to_user === S.me.id ? `Von ${esc(U(q.from_user).name)}` : `Für ${esc(U(q.to_user).name)}`));
+  const el = $('#questCard');
+  el.innerHTML = `<article class="quest"><div class="q-head"><h3>${qs.length} Quests an diesem Ort</h3><button class="close-x" data-a="close-card" aria-label="Schließen">${ICONS.x}</button></div>
+    <div class="clist">${qs.map(q => `<button class="citem" data-a="open-q" data-id="${q.id}"><span class="qi">${q.status === 'pending' ? ICONS.check : qIconSVG(iconFor(q))}</span><span class="ct"><b>${esc(q.title)}</b><small>${tag(q)}</small></span><span class="reward">+${q.reward}</span></button>`).join('')}</div></article>`;
+  el.classList.add('show');
 }
 function dist(q) {
   if (!userPos) return '';
@@ -529,6 +575,7 @@ function questHTML(q, inMap) {
     } else actions += `<span class="tag wait">Wartet auf ${esc(giver.name)}</span>`;
   }
   if (!inMap) actions += `<button class="btn ghost" data-a="focus" data-id="${q.id}">Auf Karte</button>`;
+  if (inMap && openCluster) actions += `<button class="btn ghost" data-a="back-cluster">Zur Liste</button>`;
   const d = dist(q);
   return `<article class="quest ${cls}">
     <div class="q-head">
@@ -555,7 +602,7 @@ function showCard(id) {
   el.innerHTML = questHTML(q, true);
   el.classList.add('show');
 }
-function hideCard() { openCardId = null; $('#questCard').classList.remove('show'); }
+function hideCard() { openCardId = null; openCluster = null; $('#questCard').classList.remove('show'); }
 
 /* ---------- Views ---------- */
 function renderTop() {
@@ -607,7 +654,7 @@ function renderNav() {
 }
 function renderAll() {
   renderTop(); renderNav(); renderPins(); renderQuests(); renderShop();
-  if (openCardId) showCard(openCardId);
+  if (openCardId) showCard(openCardId); else if (openCluster) showCluster(openCluster);
 }
 function setView(v) {
   $('#app').dataset.view = v;
@@ -709,6 +756,7 @@ const actions = {
       <div style="display:flex;flex-direction:column;gap:8px"><span style="font-weight:600;font-size:14px;color:var(--muted)">Modus</span>
         <div class="chips"><button type="button" data-a="mode" data-v="duo" class="${soloOn() ? '' : 'on'}" ${S.partner ? '' : 'disabled'}>Mit Partner</button><button type="button" data-a="mode" data-v="solo" class="${soloOn() ? 'on' : ''}">Solo</button></div>
         <p>${S.partner ? 'Im Solo-Modus gibst du dir Quests und Belohnungen selbst.' : 'Ohne Partner läuft die App im Solo-Modus. Quests und Belohnungen gehen an dich selbst.'}</p></div>
+      ${placesHTML()}
       ${inviteHTML()}
       <button type="submit" class="btn primary">Speichern</button>
       <button type="button" class="btn ghost danger" data-a="logout">Abmelden</button>
@@ -723,8 +771,11 @@ const actions = {
     $('#qr').value = el.dataset.v;
     document.querySelectorAll('#reward-chips button').forEach(b => b.classList.toggle('on', b === el));
   },
+  'open-q': el => showCard(el.dataset.id),
+  'back-cluster': () => openCluster && showCluster(openCluster),
   focus: el => {
     const q = S.quests.find(x => x.id === el.dataset.id); if (!q) return;
+    openCluster = null;
     setView('map'); setTimeout(() => { map.setView([q.lat, q.lng], Math.max(map.getZoom(), 16)); showCard(q.id); }, 80);
   },
   locate: () => {
@@ -951,7 +1002,7 @@ function renderResults() {
   if (!results.length) { el.innerHTML = searched ? '<p class="res-none">Nichts gefunden. Versuch einen anderen Namen oder eine Adresse.</p>' : ''; setResultsOpen(searched); return; }
   const c = userPos || map.getCenter();
   const note = userPos ? '' : `<p class="res-note">${esc(locMessage())} Bis dahin zählt die Entfernung ab der Kartenmitte.<br><button class="link" data-a="locate" style="padding:6px 0">Nochmal versuchen</button> <button class="link" data-a="use-center" style="padding:6px 0 6px 12px">Kartenmitte als Standort</button></p>`;
-  el.innerHTML = note + results.map((r, i) => `<button class="res" role="option" data-a="pick" data-i="${i}"><span><b>${esc(r.name)}</b><small>${esc(r.sub)}</small></span><span class="d">${fmtDist(metersBetween(c, r))}</span></button>`).join('') + (searchFoot ? `<p class="res-foot">${esc(searchFoot)}</p>` : '');
+  el.innerHTML = note + results.map((r, i) => `<button class="res" role="option" data-a="pick" data-i="${i}"><span><b>${esc(r.name)}${r.saved ? '<span class="saved-tag">Gespeichert</span>' : ''}</b><small>${esc(r.sub)}</small></span><span class="d">${fmtDist(metersBetween(c, r))}</span></button>`).join('') + (searchFoot ? `<p class="res-foot">${esc(searchFoot)}</p>` : '');
   setResultsOpen(true);
 }
 async function getJSON(url, ms = 8000) {
@@ -1076,6 +1127,7 @@ async function doSearch(text, fit, quick) {
   const info = [];
   const apply = () => {
     results = dedupe(all.filter(x => isFinite(x.lat) && isFinite(x.lng)).sort((a, b) => metersBetween(c, a) - metersBetween(c, b))).slice(0, 8);
+    results = savedMatches(text).concat(results.filter(x => !savedMatches(text).some(y => y.name === x.name && metersBetween(x, y) < 150))).slice(0, 10);
     searched = true; pickedIdx = -1; drawResultPins();
     searchFoot = (pending ? 'Suche läuft noch … ' : '') + info.join(', ');
     if (!results.length && pending) showSearchMsg('Suche läuft …'); else renderResults();
@@ -1099,14 +1151,19 @@ function pickResult(i) {
 $('#q').addEventListener('input', () => {
   const v = $('#q').value.trim(); $('#qClear').hidden = !$('#q').value;
   clearTimeout(searchTimer);
-  if (v.length < 2) { results = []; searched = false; drawResultPins(); renderResults(); return; }
+  const sm = savedMatches(v);
+  if (v.length < 2 && !sm.length) { results = []; searched = false; drawResultPins(); renderResults(); return; }
+  if (sm.length) { results = sm; searched = true; pickedIdx = -1; searchFoot = ''; drawResultPins(); renderResults(); }
 });
 $('#q').addEventListener('keydown', e => {
   if (e.key !== 'Enter') return;
   e.preventDefault(); clearTimeout(searchTimer);
   const v = $('#q').value.trim(); if (v.length >= 2) { doSearch(v, true); $('#q').blur(); }
 });
-$('#q').addEventListener('focus', () => { if (results.length || searched) setResultsOpen(true); });
+$('#q').addEventListener('focus', () => {
+  if (!$('#q').value && (S.places || []).length) { results = savedMatches(''); searched = true; pickedIdx = -1; searchFoot = ''; drawResultPins(); renderResults(); }
+  else if (results.length || searched) setResultsOpen(true);
+});
 $('#searchIc').innerHTML = ICONS.search;
 $('#qClear').innerHTML = ICONS.x;
 actions['pick-icon'] = el => { pickedIcon = el.dataset.v; refreshIconPick(); };
@@ -1120,6 +1177,58 @@ actions['quest-here'] = () => {
 };
 document.addEventListener('input', e => { if (e.target.id === 'qt' || e.target.id === 'qd') refreshIconPick(); });
 $('#qClear').addEventListener('click', () => { clearSearch(); $('#q').focus(); });
+
+
+/* ---------- Gespeicherte Orte (Zuhause, Arbeit ...) ---------- */
+const savedMatches = text => {
+  const t = (text || '').trim().toLowerCase();
+  return (S.places || []).filter(p => !t || p.name.toLowerCase().includes(t) || (p.address || '').toLowerCase().includes(t))
+    .map(p => ({name:p.name, sub:p.address || '', lat:p.lat, lng:p.lng, saved:true}));
+};
+let placeCands = [];
+function placesHTML() {
+  const list = (S.places || []).map(p => `<div class="prow"><span><b>${esc(p.name)}</b><small>${esc(p.address || 'Eigener Punkt')}</small></span><button type="button" class="btn ghost danger" data-a="del-place" data-id="${p.id}" aria-label="${esc(p.name)} löschen">Löschen</button></div>`).join('');
+  return `<div style="display:flex;flex-direction:column;gap:8px"><span style="font-weight:600;font-size:14px;color:var(--muted)">Gespeicherte Orte</span>
+    ${list || '<p>Speichere zum Beispiel dein Zuhause. Dann findest du es in der Suche mit einem Wort.</p>'}
+    <button type="button" class="btn" data-a="add-place">${ICONS.plus} Ort hinzufügen</button></div>`;
+}
+function openPlaceSheet() {
+  placeCands = [];
+  openSheet(`<h2>Ort speichern</h2>
+    <form id="f-place" style="display:flex;flex-direction:column;gap:14px">
+      <label>Name<input type="text" id="pn" maxlength="30" value="Zuhause" required autocomplete="off"></label>
+      <label>Adresse<input type="search" id="pa" placeholder="Straße Hausnummer, Stadt" enterkeyhint="search" autocomplete="off"></label>
+      <button type="button" class="btn mint block" data-a="place-search">Adresse suchen</button>
+      <div id="place-res" style="display:flex;flex-direction:column;gap:8px"></div>
+      <button type="button" class="btn block" data-a="place-here">Meinen aktuellen Standort nehmen</button>
+      <button type="button" class="btn ghost block" data-a="settings">Zurück</button>
+    </form>`);
+}
+async function savePlace(name, address, lat, lng) {
+  if (!S.placesOk) return toast('Bitte zuerst das Datenbank-Update ausführen');
+  await db(sb.from('places').insert({couple_id:S.couple, name, address, lat, lng}));
+  await refresh(); actions.settings(); toast(`${name} gespeichert`);
+}
+actions['add-place'] = openPlaceSheet;
+actions['del-place'] = el => run(async () => { await db(sb.from('places').delete().eq('id', el.dataset.id)); await refresh(); actions.settings(); });
+actions['place-search'] = () => run(async () => {
+  const v = $('#pa').value.trim(); if (v.length < 3) return toast('Bitte eine Adresse eingeben');
+  const c = userPos || map.getCenter(), b = kmBox(c, 40);
+  $('#place-res').innerHTML = '<p>Suche läuft …</p>';
+  const j = await getJSON(`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=5&accept-language=de&q=${encodeURIComponent(v)}&viewbox=${b.l},${b.t},${b.r},${b.b}`, 8000);
+  placeCands = j.map(nomMap).map(x => ({...x, label:[x.name === (x.sub.split(',')[0] || '') ? '' : x.name, x.sub].filter(Boolean).join(', ')}));
+  $('#place-res').innerHTML = placeCands.length ? placeCands.map((x, i) => `<button type="button" class="res" style="border:1px solid var(--line);border-radius:8px" data-a="place-save" data-i="${i}"><span><b>${esc(x.name)}</b><small>${esc(x.sub)}</small></span></button>`).join('') : '<p>Nichts gefunden. Schreib Straße, Hausnummer und Stadt.</p>';
+});
+actions['place-save'] = el => run(async () => {
+  const x = placeCands[parseInt(el.dataset.i, 10)]; if (!x) return;
+  await savePlace($('#pn').value.trim() || 'Ort', x.label, x.lat, x.lng);
+});
+actions['place-here'] = () => run(async () => {
+  if (!userPos) { toast('Standort wird ermittelt …'); await getPosition(8000); }
+  if (!userPos) return toast('Kein Standort. Such lieber über die Adresse.');
+  await savePlace($('#pn').value.trim() || 'Ort', 'Mein Standort beim Speichern', userPos.lat, userPos.lng);
+});
+document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'pa') { e.preventDefault(); actions['place-search'](); } });
 
 /* Karte reicht bis zum Bildschirmrand, auch unter die Safari-Leiste */
 function syncInset() {

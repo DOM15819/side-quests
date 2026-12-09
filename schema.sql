@@ -137,3 +137,20 @@ alter publication supabase_realtime add table public.quests, public.offers, publ
 -- Nachträglich für bestehende Datenbanken (Ort als eigene Spalte):
 alter table public.quests add column if not exists place text;
 alter table public.quests add column if not exists icon text;
+
+-- Gespeicherte Orte (Zuhause, Arbeit ...) für das ganze Paar
+create table if not exists public.places (
+  id uuid primary key default gen_random_uuid(),
+  couple_id uuid not null references public.couples on delete cascade,
+  name text not null check (char_length(name) between 1 and 30),
+  address text,
+  lat double precision not null,
+  lng double precision not null,
+  created_at timestamptz not null default now()
+);
+alter table public.places enable row level security;
+create policy places_read on public.places for select to authenticated using (couple_id = public.my_couple());
+create policy places_insert on public.places for insert to authenticated with check (couple_id = public.my_couple());
+create policy places_delete on public.places for delete to authenticated using (couple_id = public.my_couple());
+grant select, insert, delete on public.places to authenticated;
+alter publication supabase_realtime add table public.places;
