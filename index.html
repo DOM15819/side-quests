@@ -93,9 +93,9 @@ svg.ic.fill{fill:currentColor;stroke:none}
 @keyframes pulse{0%{box-shadow:0 0 0 0 rgba(255,95,162,.55),0 6px 14px rgba(0,0,0,.55)}100%{box-shadow:0 0 0 18px rgba(255,95,162,0),0 6px 14px rgba(0,0,0,.55)}}
 .me-dot{width:16px;height:16px;border-radius:50%;background:#4aa3ff;border:3px solid #fff;box-shadow:0 0 0 8px rgba(74,163,255,.25)}
 
-#questCard{position:absolute;z-index:1200;left:16px;right:16px;top:calc(70px + env(safe-area-inset-top));max-width:520px;margin:0 auto;display:none}
+#questCard{position:absolute;z-index:1200;left:16px;right:16px;top:calc(122px + env(safe-area-inset-top));max-width:520px;margin:0 auto;display:none}
 #questCard.show{display:block}
-#placeBar{position:absolute;z-index:1200;left:16px;right:16px;top:calc(70px + env(safe-area-inset-top));max-width:520px;margin:0 auto;display:none;
+#placeBar{position:absolute;z-index:1200;left:16px;right:16px;top:calc(122px + env(safe-area-inset-top));max-width:520px;margin:0 auto;display:none;
   background:var(--pink);color:#2a0b1b;border-radius:10px;padding:12px 14px;font-weight:600;align-items:center;justify-content:space-between;gap:10px}
 #placeBar.show{display:flex}
 #placeBar button{background:#2a0b1b;color:#fff;border:0;border-radius:8px;padding:8px 12px;cursor:pointer;font-weight:600}
@@ -108,6 +108,30 @@ svg.ic.fill{fill:currentColor;stroke:none}
 #layerMenu.show{display:flex}
 #layerMenu button{background:transparent;border:0;border-radius:8px;padding:10px 12px;text-align:left;font-weight:600;cursor:pointer;color:var(--text);min-height:44px}
 #layerMenu button.on{background:#363a77;color:var(--mint)}
+
+/* Suche */
+#search{position:absolute;z-index:1250;left:16px;right:16px;top:calc(66px + env(safe-area-inset-top));max-width:520px;margin:0 auto;height:48px;border-radius:999px;
+  background:rgba(20,22,58,.94);border:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:0 6px 0 16px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+#search svg{color:var(--muted)}
+#q{flex:1;min-width:0;background:transparent;border:0;outline:0;color:var(--text);font-size:16px;height:100%}
+#q::placeholder{color:var(--muted)}
+#q::-webkit-search-cancel-button,#q::-webkit-search-decoration{display:none;-webkit-appearance:none}
+#search:focus-within{border-color:var(--mint)}
+#qClear{width:36px;height:36px;border-radius:50%;border:0;background:transparent;color:var(--muted);display:grid;place-items:center;cursor:pointer}
+#qClear[hidden]{display:none}
+#results{position:absolute;z-index:1250;left:16px;right:16px;top:calc(122px + env(safe-area-inset-top));max-width:520px;margin:0 auto;max-height:45%;overflow-y:auto;
+  background:rgba(20,22,58,.97);border:1px solid var(--line);border-radius:12px;display:none}
+#results.show{display:block}
+.res{display:flex;justify-content:space-between;gap:10px;align-items:center;width:100%;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--line);padding:12px 14px;cursor:pointer;min-height:56px}
+.res:last-child{border-bottom:0}
+.res b{display:block;font-weight:600;overflow-wrap:anywhere}
+.res small{display:block;color:var(--muted);overflow-wrap:anywhere}
+.res .d{color:var(--mint);font-weight:600;font-size:13px;white-space:nowrap}
+.res-none{margin:0;padding:14px;color:var(--muted)}
+.sdot{width:18px;height:18px;border-radius:50%;background:var(--mint);border:3px solid #052a22;box-shadow:0 0 0 3px rgba(95,245,209,.35)}
+.sdot.sel{background:var(--pink);box-shadow:0 0 0 4px rgba(255,95,162,.4)}
+#placeCard{position:absolute;z-index:1200;left:16px;right:16px;top:calc(122px + env(safe-area-inset-top));max-width:520px;margin:0 auto;display:none}
+#placeCard.show{display:block}
 
 /* Quest card */
 .quest{background:var(--panel);border-top:3px solid var(--pink);border-radius:6px;padding:12px 14px 14px;display:flex;flex-direction:column;gap:8px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
@@ -213,6 +237,9 @@ input[type=email],input[type=password]{background:var(--bg);border:1px solid var
       <div id="map"></div>
       <div id="tileNote">Die Kartenkacheln laden hier nicht. Auf deiner eigenen Seite siehst du die echte Karte.</div>
       <div id="placeBar"><span>Tippe auf die Karte, um den Ort zu setzen.</span><button data-a="cancel-place">Abbrechen</button></div>
+      <div id="search" role="search"><span id="searchIc"></span><input id="q" type="search" placeholder="Ort oder Adresse suchen, z. B. REWE" autocomplete="off" autocapitalize="off" enterkeyhint="search" aria-label="Ort suchen"><button id="qClear" type="button" aria-label="Suche löschen" hidden></button></div>
+      <div id="results" role="listbox" aria-label="Suchergebnisse"></div>
+      <div id="placeCard"></div>
       <div id="questCard"></div>
       <div id="layerMenu" role="menu" aria-label="Kartenstil"></div>
       <div class="fab">
@@ -259,6 +286,7 @@ const ICONS = {
   plus:'<svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   cam:'<svg class="ic" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
   layers:'<svg class="ic" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></svg>',
+  search:'<svg class="ic" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/></svg>',
   x:'<svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>'
 };
 
@@ -417,6 +445,7 @@ function showCard(id) {
   const q = S.quests.find(x => x.id === id);
   if (!q) return hideCard();
   openCardId = id;
+  $('#placeCard').classList.remove('show');
   const el = $('#questCard');
   el.innerHTML = questHTML(q, true);
   el.classList.add('show');
@@ -502,17 +531,15 @@ function startPlacing() {
   placing = true; $('#placeBar').classList.add('show'); $('#map').style.cursor = 'crosshair';
 }
 function stopPlacing() { placing = false; $('#placeBar').classList.remove('show'); $('#map').style.cursor = ''; }
-map.on('click', e => {
-  $('#layerMenu').classList.remove('show');
-  if (!placing) { hideCard(); return; }
-  stopPlacing();
-  tempMarker = L.marker(e.latlng, {icon:pinIcon('temp', ICONS.plus)}).addTo(map);
-  tempPos = e.latlng;
+function openQuestSheet(latlng, prefill) {
+  if (tempMarker) map.removeLayer(tempMarker);
+  tempMarker = L.marker(latlng, {icon:pinIcon('temp', ICONS.plus)}).addTo(map);
+  tempPos = latlng;
   const tname = soloOn() ? 'dich' : esc(other().name);
   openSheet(`<h2>Neue Quest für ${tname}</h2>
     <form id="f-quest" class="sheet-form" style="display:flex;flex-direction:column;gap:14px">
       <label>Titel<input type="text" id="qt" maxlength="60" placeholder="Bring mir Kaffee" required autocomplete="off"></label>
-      <label>Was soll er oder sie tun?<textarea id="qd" maxlength="300" placeholder="Iced Americano bitte. Ich bin so müde."></textarea></label>
+      <label>Was soll er oder sie tun?<textarea id="qd" maxlength="300" placeholder="Iced Americano bitte. Ich bin so müde.">${esc(prefill || '')}</textarea></label>
       <label>Belohnung in Credits
         <input type="number" id="qr" min="5" max="1000" step="5" value="50" inputmode="numeric" required>
       </label>
@@ -520,6 +547,13 @@ map.on('click', e => {
       <div class="row2"><button type="button" class="btn ghost" data-a="close-sheet">Abbrechen</button><button type="submit" class="btn primary">Quest senden</button></div>
     </form>`);
   setTimeout(() => $('#qt') && $('#qt').focus(), 50);
+}
+map.on('click', e => {
+  $('#layerMenu').classList.remove('show');
+  setResultsOpen(false);
+  if (!placing) { hideCard(); hidePlace(); return; }
+  stopPlacing();
+  openQuestSheet(e.latlng);
 });
 let tempPos = null, proofData = null, finishId = null;
 
@@ -665,7 +699,7 @@ document.addEventListener('submit', e => {
     await db(sb.from('quests').insert({couple_id:S.couple, from_user:S.me.id, to_user:solo ? S.me.id : S.partner.id, title, descr:$('#qd').value.trim(),
       reward:Math.max(5, parseInt($('#qr').value, 10) || 50), lat:tempPos.lat, lng:tempPos.lng}));
     await logAct(solo ? `${S.me.name} nimmt sich „${title}“ vor.` : `${S.me.name} schickt ${S.partner.name} auf „${title}“.`);
-    closeSheet(); await refresh(); toast(solo ? 'Quest angelegt' : `Quest an ${S.partner.name} gesendet`);
+    closeSheet(); clearSearch(); await refresh(); toast(solo ? 'Quest angelegt' : `Quest an ${S.partner.name} gesendet`);
   });
   else if (id === 'f-finish') run(async () => {
     const q = S.quests.find(x => x.id === finishId); if (!q) return;
@@ -754,6 +788,87 @@ async function enter() {
   const open = S.quests.filter(q => q.status !== 'done');
   if (open.length) map.fitBounds(L.latLngBounds(open.map(q => [q.lat, q.lng])).pad(.4), {maxZoom:16});
 }
+
+
+/* ---------- Ortssuche (Photon, basiert auf OpenStreetMap) ---------- */
+const resultLayer = L.layerGroup().addTo(map);
+let results = [], pickedIdx = -1, searchTimer = null, searchSeq = 0, searched = false;
+const fmtDist = (m) => m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toLocaleString('de-DE', {maximumFractionDigits:1})} km`;
+function metersBetween(a, b) {
+  const R = 6371000, rad = Math.PI / 180, dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
+  const x = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(x));
+}
+function setResultsOpen(open) { $('#results').classList.toggle('show', !!open); }
+function hidePlace() { $('#placeCard').classList.remove('show'); pickedIdx = -1; drawResultPins(); }
+function clearSearch() {
+  $('#q').value = ''; $('#qClear').hidden = true; results = []; searched = false; pickedIdx = -1;
+  resultLayer.clearLayers(); setResultsOpen(false); $('#placeCard').classList.remove('show');
+}
+function drawResultPins() {
+  resultLayer.clearLayers();
+  results.forEach((r, i) => {
+    L.marker([r.lat, r.lng], {icon:L.divIcon({className:'', html:`<div class="sdot ${i === pickedIdx ? 'sel' : ''}"></div>`, iconSize:[18,18], iconAnchor:[9,9]}), title:r.name})
+      .on('click', () => pickResult(i)).addTo(resultLayer);
+  });
+}
+function renderResults() {
+  const el = $('#results');
+  if (!results.length) { el.innerHTML = searched ? '<p class="res-none">Nichts gefunden. Versuch einen anderen Namen oder eine Adresse.</p>' : ''; setResultsOpen(searched); return; }
+  const c = userPos || map.getCenter();
+  el.innerHTML = results.map((r, i) => `<button class="res" role="option" data-a="pick" data-i="${i}"><span><b>${esc(r.name)}</b><small>${esc(r.sub)}</small></span><span class="d">${fmtDist(metersBetween(c, r))}</span></button>`).join('');
+  setResultsOpen(true);
+}
+async function doSearch(text, fit) {
+  const seq = ++searchSeq, c = userPos || map.getCenter();
+  try {
+    const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(text)}&lat=${c.lat}&lon=${c.lng}&limit=8&lang=de`);
+    if (!r.ok) throw new Error('search ' + r.status);
+    const j = await r.json();
+    if (seq !== searchSeq) return;
+    results = (j.features || []).map(f => {
+      const p = f.properties || {};
+      const street = [p.street, p.housenumber].filter(Boolean).join(' ');
+      return {name:p.name || street || p.city || 'Ort', sub:[p.name ? street : '', [p.postcode, p.city || p.district].filter(Boolean).join(' ')].filter(Boolean).join(', '),
+              lat:f.geometry.coordinates[1], lng:f.geometry.coordinates[0]};
+    });
+    searched = true; pickedIdx = -1;
+    drawResultPins(); renderResults();
+    if (fit && results.length) map.fitBounds(L.latLngBounds(results.map(x => [x.lat, x.lng])).pad(.3), {maxZoom:16});
+  } catch (e) { console.error(e); if (seq === searchSeq) toast('Suche gerade nicht erreichbar'); }
+}
+function pickResult(i) {
+  const r = results[i]; if (!r) return;
+  pickedIdx = i; hideCard(); setResultsOpen(false); $('#q').blur(); drawResultPins();
+  map.flyTo([r.lat, r.lng], Math.max(map.getZoom(), 16), {duration:.6});
+  $('#placeCard').innerHTML = `<article class="quest by-me"><div class="q-head"><span class="avatar mint">${ICONS.map.replace('class="ic"', 'class="ic" style="width:18px;height:18px"')}</span><h3>${esc(r.name)}</h3>
+    <button class="close-x" data-a="close-place" aria-label="Schließen">${ICONS.x}</button></div>${r.sub ? `<p class="q-desc">${esc(r.sub)}</p>` : ''}
+    <div class="q-actions"><button class="btn primary" data-a="quest-here">${ICONS.plus} Quest hier anlegen</button><a class="btn ghost" target="_blank" rel="noopener" href="https://maps.apple.com/?daddr=${r.lat},${r.lng}&dirflg=w">Route</a></div></article>`;
+  $('#placeCard').classList.add('show');
+}
+$('#q').addEventListener('input', () => {
+  const v = $('#q').value.trim(); $('#qClear').hidden = !$('#q').value;
+  clearTimeout(searchTimer);
+  if (v.length < 2) { results = []; searched = false; drawResultPins(); renderResults(); return; }
+  searchTimer = setTimeout(() => doSearch(v, false), 500);
+});
+$('#q').addEventListener('keydown', e => {
+  if (e.key !== 'Enter') return;
+  e.preventDefault(); clearTimeout(searchTimer);
+  const v = $('#q').value.trim(); if (v.length >= 2) { doSearch(v, true); $('#q').blur(); }
+});
+$('#q').addEventListener('focus', () => { if (results.length || searched) setResultsOpen(true); });
+$('#searchIc').innerHTML = ICONS.search;
+$('#qClear').innerHTML = ICONS.x;
+actions.pick = el => pickResult(parseInt(el.dataset.i, 10));
+actions['close-place'] = hidePlace;
+actions['quest-here'] = () => {
+  const r = results[pickedIdx]; if (!r) return;
+  const line = `Ort: ${r.name}${r.sub ? ', ' + r.sub : ''}.`;
+  $('#placeCard').classList.remove('show');
+  openQuestSheet({lat:r.lat, lng:r.lng}, line);
+};
+$('#qClear').addEventListener('click', () => { clearSearch(); $('#q').focus(); });
 
 /* Karte reicht bis zum Bildschirmrand, auch unter die Safari-Leiste */
 function syncInset() {
