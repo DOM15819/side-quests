@@ -657,14 +657,17 @@ const actions = {
     setView('map'); setTimeout(() => { map.setView([q.lat, q.lng], Math.max(map.getZoom(), 16)); showCard(q.id); }, 80);
   },
   locate: () => {
-    if (!navigator.geolocation) return toast('Standort nicht verfügbar');
-    try {
-      navigator.geolocation.getCurrentPosition(p => {
-        setUserPos(p.coords.latitude, p.coords.longitude);
-        map.setView(userPos, 16); renderAll();
-        if ($('#q').value.trim().length >= 2) doSearch($('#q').value.trim(), false);
-      }, () => toast('Kein Standort. iPhone-Einstellungen, Datenschutz, Ortungsdienste, Safari-Websites prüfen.'), {enableHighAccuracy:true, timeout:10000});
-    } catch (e) { toast('Standort nicht verfügbar'); }
+    toast('Standort wird ermittelt …');
+    getPosition(10000).then(ok => {
+      if (!ok) { toast(locMessage().slice(0, 70)); if ($('#q').value.trim().length >= 2) doSearch($('#q').value.trim(), false); return; }
+      map.setView(userPos, 16); renderAll();
+      if ($('#q').value.trim().length >= 2) doSearch($('#q').value.trim(), false);
+    });
+  },
+  'use-center': () => {
+    const c = map.getCenter(); setUserPos(c.lat, c.lng); renderAll();
+    toast('Kartenmitte ist jetzt dein Standort');
+    if ($('#q').value.trim().length >= 2) doSearch($('#q').value.trim(), false);
   },
   finish: el => {
     finishId = el.dataset.id;
@@ -842,7 +845,7 @@ async function enter() {
   renderAll(); subscribe();
   const open = S.quests.filter(q => q.status !== 'done');
   if (open.length) map.fitBounds(L.latLngBounds(open.map(q => [q.lat, q.lng])).pad(.4), {maxZoom:16});
-  autoLocate(!open.length);
+  getPosition(8000).then(ok => { if (ok) { if (!open.length) map.setView(userPos, 15); renderAll(); } });
 }
 
 
@@ -872,7 +875,7 @@ function renderResults() {
   const el = $('#results');
   if (!results.length) { el.innerHTML = searched ? '<p class="res-none">Nichts gefunden. Versuch einen anderen Namen oder eine Adresse.</p>' : ''; setResultsOpen(searched); return; }
   const c = userPos || map.getCenter();
-  const note = userPos ? '' : `<p class="res-note">Dein Standort ist unbekannt. Die Entfernung zählt ab der Kartenmitte. <button class="link" data-a="locate" style="padding:0">Standort nutzen</button></p>`;
+  const note = userPos ? '' : `<p class="res-note">${esc(locMessage())} Bis dahin zählt die Entfernung ab der Kartenmitte.<br><button class="link" data-a="locate" style="padding:6px 0">Nochmal versuchen</button> <button class="link" data-a="use-center" style="padding:6px 0 6px 12px">Kartenmitte als Standort</button></p>`;
   el.innerHTML = note + results.map((r, i) => `<button class="res" role="option" data-a="pick" data-i="${i}"><span><b>${esc(r.name)}</b><small>${esc(r.sub)}</small></span><span class="d">${fmtDist(metersBetween(c, r))}</span></button>`).join('');
   setResultsOpen(true);
 }
@@ -915,26 +918,38 @@ function setUserPos(lat, lng) {
   if (userMarker) map.removeLayer(userMarker);
   userMarker = L.marker(userPos, {icon:L.divIcon({className:'', html:'<div class="me-dot"></div>', iconSize:[16,16], iconAnchor:[8,8]}), interactive:false}).addTo(map);
 }
-function ensureLocation() {
-  if (userPos || !navigator.geolocation) return Promise.resolve();
-  return new Promise(res => {
+let locError = 0, locWatch = null, locBusy = null; // 0 ok, 1 nicht erlaubt, 2 nicht verfügbar, 3 Zeitüberschreitung
+function getPosition(timeout) {
+  if (locBusy) return locBusy;
+  locBusy = new Promise(res => {
+    if (!navigator.geolocation) { locError = 2; return res(false); }
+    let done = false;
+    const fin = ok => { if (!done) { done = true; locBusy = null; res(ok); } };
     try {
-      navigator.geolocation.getCurrentPosition(p => { setUserPos(p.coords.latitude, p.coords.longitude); res(); }, () => res(), {timeout:3500, maximumAge:120000});
-    } catch (e) { res(); }
-    setTimeout(res, 4000);
+      navigator.geolocation.getCurrentPosition(
+        p => { locError = 0; setUserPos(p.coords.latitude, p.coords.longitude); startWatch(); fin(true); },
+        e => { locError = e.code || 2; fin(false); },
+        {timeout:timeout || 8000, maximumAge:60000, enableHighAccuracy:true});
+    } catch (e) { locError = 2; fin(false); }
+    setTimeout(() => { if (!done) { locError = 3; fin(false); } }, (timeout || 8000) + 1500);
   });
+  return locBusy;
 }
-// Beim Start still orten, wenn Safari die Freigabe schon hat
-function autoLocate(centerMap) {
-  if (!navigator.geolocation || !navigator.permissions) return;
-  navigator.permissions.query({name:'geolocation'}).then(st => {
-    if (st.state !== 'granted') return;
-    navigator.geolocation.getCurrentPosition(p => {
-      setUserPos(p.coords.latitude, p.coords.longitude);
-      if (centerMap) map.setView(userPos, 15);
-      renderAll();
-    }, () => {}, {timeout:8000, maximumAge:120000});
-  }).catch(() => {});
+// Position laufend aktuell halten, damit Entfernungen auch unterwegs stimmen
+function startWatch() {
+  if (locWatch !== null || !navigator.geolocation) return;
+  try {
+    locWatch = navigator.geolocation.watchPosition(p => {
+      const np = {lat:p.coords.latitude, lng:p.coords.longitude};
+      if (!userPos || metersBetween(userPos, np) > 25) { setUserPos(np.lat, np.lng); renderQuests(); if (openCardId) showCard(openCardId); }
+    }, () => {}, {maximumAge:30000, timeout:30000, enableHighAccuracy:true});
+  } catch (e) {}
+}
+const ensureLocation = () => userPos ? Promise.resolve() : getPosition(4000);
+function locMessage() {
+  return {1:'Standort nicht freigegeben. In Safari auf „aA", dann „Website-Einstellungen", dann „Standort" auf „Erlauben" stellen. Danach hier nochmal versuchen.',
+          2:'Dein iPhone findet den Standort gerade nicht. Prüfe in den Einstellungen, ob die Ortungsdienste an sind.',
+          3:'Die Ortung dauert zu lange. Versuch es nochmal oder geh kurz ans Fenster oder nach draußen.'}[locError] || 'Dein Standort ist unbekannt.';
 }
 async function doSearch(text, fit) {
   const seq = ++searchSeq;
