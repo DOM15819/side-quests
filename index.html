@@ -437,9 +437,9 @@ function renderQuests() {
     ${S.partner ? '' : inviteHTML()}
     <button class="btn primary block" data-a="new">${ICONS.plus} ${soloOn() ? 'Neue Quest für dich' : 'Neue Quest für ' + esc(o.name)}</button>
     <h2>Für dich</h2>
-    ${mine.length ? mine.map(q => questHTML(q, false)).join('') : '<p class="empty">Gerade keine offene Quest für dich.</p>'}
-    <h2>Von dir gestellt</h2>
-    ${given.length ? given.map(q => questHTML(q, false)).join('') : `<p class="empty">Du hast ${esc(o.name)} noch nichts aufgetragen.</p>`}
+    ${mine.length ? mine.map(q => questHTML(q, false)).join('') : `<p class="empty">${soloOn() ? 'Noch keine Quest. Leg dir eine an und setz den Pin auf die Karte.' : 'Gerade keine offene Quest für dich.'}</p>`}
+    ${S.partner ? `<h2>Von dir gestellt</h2>
+    ${given.length ? given.map(q => questHTML(q, false)).join('') : `<p class="empty">Du hast ${esc(o.name)} noch nichts aufgetragen.</p>`}` : ''}
     <h2>Verlauf</h2>
     <ul class="log">${S.log.slice(0, 12).map(l => `<li><span>${esc(l.text)}</span><time>${fmtTime(l.created_at)}</time></li>`).join('')}</ul>
   </div>`;
@@ -454,13 +454,13 @@ function renderShop() {
   $('#view-shop').innerHTML = `<div class="inner">
     <h1>Shop</h1>
     ${toDeliver.length ? `<h2>Jetzt liefern</h2>${toDeliver.map(c => `<div class="coupon"><div class="body"><h3>${esc(c.title)}</h3><p>${esc(U(c.buyer).name)} hat eingelöst, ${fmtTime(c.redeemed_at)}</p></div><button class="btn mint" data-a="deliver" data-id="${c.id}">Erledigt</button></div>`).join('')}` : ''}
-    <h2>Angebote von ${esc(o.name)}</h2>
-    ${theirOffers.length ? theirOffers.map(x => `<div class="offer"><div class="body"><h3>${esc(x.title)}</h3>${x.descr ? `<p>${esc(x.descr)}</p>` : ''}</div><div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end"><span class="price">${x.cost}</span><button class="btn primary" data-a="buy" data-id="${x.id}" ${bal < x.cost ? 'disabled' : ''}>Kaufen</button></div></div>`).join('') : `<p class="empty">${esc(o.name)} hat noch nichts im Angebot.</p>`}
+    ${S.partner ? `<h2>Angebote von ${esc(o.name)}</h2>` : ''}
+    ${!S.partner ? '' : theirOffers.length ? theirOffers.map(x => `<div class="offer"><div class="body"><h3>${esc(x.title)}</h3>${x.descr ? `<p>${esc(x.descr)}</p>` : ''}</div><div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end"><span class="price">${x.cost}</span><button class="btn primary" data-a="buy" data-id="${x.id}" ${bal < x.cost ? 'disabled' : ''}>Kaufen</button></div></div>`).join('') : `<p class="empty">${esc(o.name)} hat noch nichts im Angebot.</p>`}
     <h2>Meine Coupons</h2>
-    ${myCoupons.length ? myCoupons.map(c => `<div class="coupon ${c.redeemed_at ? 'used' : ''}"><div class="body"><h3>${esc(c.title)}</h3><p>${c.redeemed_at ? (c.delivered_at ? 'Eingelöst und geliefert' : 'Eingelöst, wartet auf Lieferung') : `Von ${esc(U(c.owner).name)}, gekauft ${fmtTime(c.bought_at)}`}</p></div>${c.redeemed_at ? '' : `<button class="btn mint" data-a="redeem" data-id="${c.id}">Einlösen</button>`}</div>`).join('') : '<p class="empty">Noch keine Coupons. Erledige Quests und kauf dir etwas.</p>'}
+    ${myCoupons.length ? myCoupons.map(c => `<div class="coupon ${c.redeemed_at ? 'used' : ''}"><div class="body"><h3>${esc(c.title)}</h3><p>${c.redeemed_at ? (c.delivered_at ? 'Eingelöst und geliefert' : 'Eingelöst, wartet auf Lieferung') : `${c.owner === c.buyer ? 'Von dir selbst' : 'Von ' + esc(U(c.owner).name)}, gekauft ${fmtTime(c.bought_at)}`}</p></div>${c.redeemed_at ? '' : `<button class="btn mint" data-a="redeem" data-id="${c.id}">Einlösen</button>`}</div>`).join('') : '<p class="empty">Noch keine Coupons. Erledige Quests und kauf dir etwas.</p>'}
     <h2>${soloOn() ? 'Meine Belohnungen' : 'Meine Angebote'}</h2>
-    ${myOffers.length ? myOffers.map(x => `<div class="offer"><div class="body"><h3>${esc(x.title)}</h3>${x.descr ? `<p>${esc(x.descr)}</p>` : ''}</div><div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end"><span class="price">${x.cost}</span>${soloOn() ? `<button class="btn primary" data-a="buy" data-id="${x.id}" ${bal < x.cost ? 'disabled' : ''}>Kaufen</button>` : ''}<button class="btn ghost danger" data-a="del-offer" data-id="${x.id}">Löschen</button></div></div>`).join('') : `<p class="empty">Biete ${esc(o.name)} etwas an, das sie oder er mit Credits kaufen kann.</p>`}
-    <button class="btn block" data-a="new-offer">${ICONS.plus} Neues Angebot</button>
+    ${myOffers.length ? myOffers.map(x => `<div class="offer"><div class="body"><h3>${esc(x.title)}</h3>${x.descr ? `<p>${esc(x.descr)}</p>` : ''}</div><div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end"><span class="price">${x.cost}</span>${soloOn() ? `<button class="btn primary" data-a="buy" data-id="${x.id}" ${bal < x.cost ? 'disabled' : ''}>Kaufen</button>` : ''}<button class="btn ghost danger" data-a="del-offer" data-id="${x.id}">Löschen</button></div></div>`).join('') : `<p class="empty">${soloOn() ? 'Lege Belohnungen an, die du dir mit Credits gönnen kannst, zum Beispiel ein Eis oder einen freien Abend.' : 'Biete ' + esc(o.name) + ' etwas an, das sie oder er mit Credits kaufen kann.'}</p>`}
+    <button class="btn block" data-a="new-offer">${ICONS.plus} ${soloOn() ? 'Neue Belohnung' : 'Neues Angebot'}</button>
   </div>`;
 }
 function renderNav() {
@@ -634,12 +634,12 @@ const actions = {
     await refresh(); toast('Erledigt');
   }),
   'del-offer': el => run(async () => { await db(sb.from('offers').delete().eq('id', el.dataset.id)); await refresh(); }),
-  'new-offer': () => openSheet(`<h2>Neues Angebot</h2>
+  'new-offer': () => openSheet(`<h2>${soloOn() ? 'Neue Belohnung' : 'Neues Angebot'}</h2>
     <form id="f-offer" style="display:flex;flex-direction:column;gap:14px">
-      <label>Titel<input type="text" id="ot" maxlength="60" placeholder="Massage (30 Min)" required autocomplete="off"></label>
+      <label>Titel<input type="text" id="ot" maxlength="60" placeholder="${soloOn() ? 'Eis essen gehen' : 'Massage (30 Min)'}" required autocomplete="off"></label>
       <label>Beschreibung<textarea id="od" maxlength="200"></textarea></label>
       <label>Preis in Credits<input type="number" id="oc" min="5" max="2000" step="5" value="100" inputmode="numeric" required></label>
-      <div class="row2"><button type="button" class="btn ghost" data-a="close-sheet">Abbrechen</button><button type="submit" class="btn primary">Anbieten</button></div>
+      <div class="row2"><button type="button" class="btn ghost" data-a="close-sheet">Abbrechen</button><button type="submit" class="btn primary">${soloOn() ? 'Anlegen' : 'Anbieten'}</button></div>
     </form>`)
 };
 
@@ -676,8 +676,8 @@ document.addEventListener('submit', e => {
   else if (id === 'f-offer') run(async () => {
     const title = $('#ot').value.trim(); if (!title) return;
     await db(sb.from('offers').insert({couple_id:S.couple, owner:S.me.id, title, descr:$('#od').value.trim(), cost:Math.max(5, parseInt($('#oc').value, 10) || 100)}));
-    await logAct(`${S.me.name} bietet „${title}“ an.`);
-    closeSheet(); await refresh(); toast('Angebot ist im Shop');
+    await logAct(soloOn() ? `${S.me.name} legt „${title}“ als Belohnung an.` : `${S.me.name} bietet „${title}“ an.`);
+    closeSheet(); await refresh(); toast(soloOn() ? 'Belohnung angelegt' : 'Angebot ist im Shop');
   });
   else if (id === 'f-settings') run(async () => {
     const name = $('#n1').value.trim(); if (!name) return;
@@ -688,7 +688,7 @@ document.addEventListener('submit', e => {
 
 /* ---------- Anmelden ---------- */
 function inviteHTML() {
-  return `<div class="invite"><p>Einladungscode für deinen Schatz</p><b>${esc(S.code)}</b><p>Nach der Anmeldung gibt er oder sie diesen Code ein.</p></div>`;
+  return `<div class="invite"><p>Einladungscode zum Mitspielen</p><b>${esc(S.code)}</b><p>Wer mitspielen will, gibt diesen Code nach der Anmeldung ein.</p></div>`;
 }
 function showAuth(step, msg) {
   const a = $('#auth'); a.classList.add('show');
