@@ -874,23 +874,50 @@ function renderResults() {
   el.innerHTML = results.map((r, i) => `<button class="res" role="option" data-a="pick" data-i="${i}"><span><b>${esc(r.name)}</b><small>${esc(r.sub)}</small></span><span class="d">${fmtDist(metersBetween(c, r))}</span></button>`).join('');
   setResultsOpen(true);
 }
+async function getJSON(url, ms = 8000) {
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms);
+  try {
+    const r = await fetch(url, {signal:ctl.signal, headers:{Accept:'application/json'}});
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return await r.json();
+  } finally { clearTimeout(t); }
+}
+async function searchPhoton(text, c) {
+  const j = await getJSON(`https://photon.komoot.io/api/?q=${encodeURIComponent(text)}&lat=${c.lat}&lon=${c.lng}&limit=8`);
+  return (j.features || []).map(f => {
+    const p = f.properties || {};
+    const street = [p.street, p.housenumber].filter(Boolean).join(' ');
+    return {name:p.name || street || p.city || 'Ort', sub:[p.name ? street : '', [p.postcode, p.city || p.district].filter(Boolean).join(' ')].filter(Boolean).join(', '),
+            lat:f.geometry.coordinates[1], lng:f.geometry.coordinates[0]};
+  });
+}
+async function searchNominatim(text, c) {
+  const d = .25, box = `${c.lng - d},${c.lat + d},${c.lng + d},${c.lat - d}`;
+  const base = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=8&accept-language=de&q=${encodeURIComponent(text)}`;
+  let j = await getJSON(base + `&viewbox=${box}&bounded=1`);
+  if (!j.length) j = await getJSON(base);
+  return j.map(x => {
+    const a = x.address || {}, street = [a.road, a.house_number].filter(Boolean).join(' ');
+    const name = x.name || street || (x.display_name || '').split(',')[0] || 'Ort';
+    return {name, sub:[name === street ? '' : street, [a.postcode, a.city || a.town || a.village || a.suburb].filter(Boolean).join(' ')].filter(Boolean).join(', '),
+            lat:parseFloat(x.lat), lng:parseFloat(x.lon)};
+  });
+}
+function showSearchMsg(msg) { $('#results').innerHTML = `<p class="res-none">${esc(msg)}</p>`; setResultsOpen(true); }
 async function doSearch(text, fit) {
   const seq = ++searchSeq, c = userPos || map.getCenter();
-  try {
-    const r = await fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(text)}&lat=${c.lat}&lon=${c.lng}&limit=8&lang=de`);
-    if (!r.ok) throw new Error('search ' + r.status);
-    const j = await r.json();
-    if (seq !== searchSeq) return;
-    results = (j.features || []).map(f => {
-      const p = f.properties || {};
-      const street = [p.street, p.housenumber].filter(Boolean).join(' ');
-      return {name:p.name || street || p.city || 'Ort', sub:[p.name ? street : '', [p.postcode, p.city || p.district].filter(Boolean).join(' ')].filter(Boolean).join(', '),
-              lat:f.geometry.coordinates[1], lng:f.geometry.coordinates[0]};
-    });
-    searched = true; pickedIdx = -1;
-    drawResultPins(); renderResults();
-    if (fit && results.length) map.fitBounds(L.latLngBounds(results.map(x => [x.lat, x.lng])).pad(.3), {maxZoom:16});
-  } catch (e) { console.error(e); if (seq === searchSeq) toast('Suche gerade nicht erreichbar'); }
+  showSearchMsg('Suche läuft …');
+  let list = null, errs = [];
+  for (const [name, fn] of [['Photon', searchPhoton], ['Nominatim', searchNominatim]]) {
+    try { const r = await fn(text, c); if (seq !== searchSeq) return; if (r.length) { list = r; break; } if (list === null) list = []; }
+    catch (e) { console.error(name, e); errs.push(`${name}: ${e.message}`); }
+  }
+  if (seq !== searchSeq) return;
+  if (list === null) { showSearchMsg('Suche nicht erreichbar. ' + errs.join(' | ')); return; }
+  results = list.filter(x => isFinite(x.lat) && isFinite(x.lng));
+  searched = true; pickedIdx = -1;
+  drawResultPins(); renderResults();
+  if (fit && results.length) map.fitBounds(L.latLngBounds(results.map(x => [x.lat, x.lng])).pad(.3), {maxZoom:16});
 }
 function pickResult(i) {
   const r = results[i]; if (!r) return;
