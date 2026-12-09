@@ -894,7 +894,9 @@ async function overpass(q) {
     try {
       const r = await fetch(host, {method:'POST', body:'data=' + encodeURIComponent(q), headers:{'Content-Type':'application/x-www-form-urlencoded'}, signal:ctl.signal});
       if (!r.ok) throw new Error('HTTP ' + r.status);
-      return await r.json();
+      const j = await r.json();
+      if (j.remark && /error|timed out|out of memory/i.test(j.remark)) throw new Error('Overpass: ' + j.remark.slice(0, 60));
+      return j;
     } catch (e) { lastErr = e; } finally { clearTimeout(t); }
   }
   throw lastErr;
@@ -903,9 +905,10 @@ async function overpass(q) {
 async function searchNearby(text, c) {
   const rx = text.trim().split(/\s+/).map(w => w.replace(/[\\^$.|?*+()[\]{}"]/g, '\\$&')).join('.*');
   let els = [];
-  for (const [radius, need] of [[3000, 3], [10000, 3], [40000, 1]]) {
-    const j = await overpass(`[out:json][timeout:15];nwr[~"^(name|brand)$"~"${rx}",i][!highway][!railway][!boundary](around:${radius},${c.lat},${c.lng});out center tags 60;`);
-    els = j.elements || [];
+  for (const [radius, need] of [[3000, 4], [8000, 4], [20000, 1]]) {
+    const a = `(around:${radius},${c.lat},${c.lng})`;
+    const j = await overpass(`[out:json][timeout:20];(nwr${a}["name"~"${rx}",i];nwr${a}["brand"~"${rx}",i];nwr${a}["operator"~"${rx}",i]["shop"];);out center tags 150;`);
+    els = (j.elements || []).filter(e => { const t = e.tags || {}; return !t.highway && !t.railway && !t.boundary && (t.shop || t.amenity || t.office || t.tourism || t.leisure || t.craft || t.healthcare || t.building || t.name); });
     if (els.length >= need) break;
   }
   return els.map(el => {
@@ -916,9 +919,13 @@ async function searchNearby(text, c) {
   }).filter(x => x.name && isFinite(x.lat) && isFinite(x.lng));
 }
 async function searchPhoton(text, c) {
-  const d = .3, bbox = `${c.lng - d},${c.lat - d},${c.lng + d},${c.lat + d}`;
   const base = `https://photon.komoot.io/api/?q=${encodeURIComponent(text)}&lat=${c.lat}&lon=${c.lng}&limit=40`;
-  let j = await getJSON(base + `&bbox=${bbox}`);
+  let j = {features:[]};
+  for (const d of [.07, .2]) {
+    const bbox = `${c.lng - d * 1.6},${c.lat - d},${c.lng + d * 1.6},${c.lat + d}`;
+    j = await getJSON(base + `&bbox=${bbox}`);
+    if ((j.features || []).length >= 4) break;
+  }
   if (!(j.features || []).length) j = await getJSON(base);
   return (j.features || []).map(f => {
     const p = f.properties || {};
@@ -940,7 +947,7 @@ async function searchNominatim(text, c) {
   });
 }
 function showSearchMsg(msg) { $('#results').innerHTML = `<p class="res-none">${esc(msg)}</p>`; setResultsOpen(true); }
-const dedupe = list => list.filter((x, i) => list.findIndex(y => y.name === x.name && metersBetween(x, y) < 40) === i);
+const dedupe = list => list.filter((x, i) => list.findIndex(y => y.name.toLowerCase() === x.name.toLowerCase() && metersBetween(x, y) < 150) === i);
 let locAsked = false;
 function setUserPos(lat, lng) {
   userPos = {lat, lng};
@@ -986,17 +993,19 @@ async function doSearch(text, fit) {
   await ensureLocation();
   if (seq !== searchSeq) return;
   const c = userPos || map.getCenter();
-  let list = null, errs = [];
-  const providers = [['Photon', searchPhoton], ['Nominatim', searchNominatim]];
-  if (!/\d/.test(text)) providers.unshift(['Umkreis', searchNearby]);
-  for (const [name, fn] of providers) {
-    try { const r = await fn(text, c); if (seq !== searchSeq) return; if (r.length) { list = r; break; } if (list === null) list = []; }
-    catch (e) { console.error(name, e); errs.push(`${name}: ${e.message}`); }
+  let list = null; const errs = [];
+  const jobs = [['Photon', searchPhoton(text, c)]];
+  if (!/\d/.test(text)) jobs.unshift(['Umkreis', searchNearby(text, c)]);
+  const settled = await Promise.allSettled(jobs.map(x => x[1]));
+  if (seq !== searchSeq) return;
+  settled.forEach((r, k) => { if (r.status === 'fulfilled') list = (list || []).concat(r.value); else { console.error(jobs[k][0], r.reason); errs.push(`${jobs[k][0]}: ${r.reason && r.reason.message}`); } });
+  if (!list || !list.length) {
+    try { const r = await searchNominatim(text, c); if (seq !== searchSeq) return; list = r; }
+    catch (e) { console.error('Nominatim', e); errs.push(`Nominatim: ${e.message}`); }
   }
   if (seq !== searchSeq) return;
   if (list === null) { showSearchMsg('Suche nicht erreichbar. ' + errs.join(' | ')); return; }
-  results = list.filter(x => isFinite(x.lat) && isFinite(x.lng)).sort((a, b) => metersBetween(c, a) - metersBetween(c, b)).slice(0, 8);
-  results = dedupe(results);
+  results = dedupe(list.filter(x => isFinite(x.lat) && isFinite(x.lng)).sort((a, b) => metersBetween(c, a) - metersBetween(c, b))).slice(0, 8);
   searched = true; pickedIdx = -1;
   drawResultPins(); renderResults();
   if (fit && results.length) map.fitBounds(L.latLngBounds(results.map(x => [x.lat, x.lng])).pad(.3), {maxZoom:16});
