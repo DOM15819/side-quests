@@ -128,6 +128,7 @@ svg.ic.fill{fill:currentColor;stroke:none}
 .res small{display:block;color:var(--muted);overflow-wrap:anywhere}
 .res .d{color:var(--mint);font-weight:600;font-size:13px;white-space:nowrap}
 .res-note{margin:0;padding:10px 14px;color:var(--gold);font-size:13px;border-bottom:1px solid var(--line)}
+.res-foot{margin:0;padding:8px 14px;color:var(--muted);font-size:12px;opacity:.8}
 .res-none{margin:0;padding:14px;color:var(--muted)}
 .sdot{width:18px;height:18px;border-radius:50%;background:var(--mint);border:3px solid #052a22;box-shadow:0 0 0 3px rgba(95,245,209,.35)}
 .sdot.sel{background:var(--pink);box-shadow:0 0 0 4px rgba(255,95,162,.4)}
@@ -876,7 +877,7 @@ function renderResults() {
   if (!results.length) { el.innerHTML = searched ? '<p class="res-none">Nichts gefunden. Versuch einen anderen Namen oder eine Adresse.</p>' : ''; setResultsOpen(searched); return; }
   const c = userPos || map.getCenter();
   const note = userPos ? '' : `<p class="res-note">${esc(locMessage())} Bis dahin zählt die Entfernung ab der Kartenmitte.<br><button class="link" data-a="locate" style="padding:6px 0">Nochmal versuchen</button> <button class="link" data-a="use-center" style="padding:6px 0 6px 12px">Kartenmitte als Standort</button></p>`;
-  el.innerHTML = note + results.map((r, i) => `<button class="res" role="option" data-a="pick" data-i="${i}"><span><b>${esc(r.name)}</b><small>${esc(r.sub)}</small></span><span class="d">${fmtDist(metersBetween(c, r))}</span></button>`).join('');
+  el.innerHTML = note + results.map((r, i) => `<button class="res" role="option" data-a="pick" data-i="${i}"><span><b>${esc(r.name)}</b><small>${esc(r.sub)}</small></span><span class="d">${fmtDist(metersBetween(c, r))}</span></button>`).join('') + (searchFoot ? `<p class="res-foot">${esc(searchFoot)}</p>` : '');
   setResultsOpen(true);
 }
 async function getJSON(url, ms = 8000) {
@@ -890,7 +891,7 @@ async function getJSON(url, ms = 8000) {
 async function overpass(q) {
   let lastErr;
   for (const host of ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']) {
-    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 12000);
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 7000);
     try {
       const r = await fetch(host, {method:'POST', body:'data=' + encodeURIComponent(q), headers:{'Content-Type':'application/x-www-form-urlencoded'}, signal:ctl.signal});
       if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -904,29 +905,21 @@ async function overpass(q) {
 // Läden und Orte mit passendem Namen im Umkreis (Ketten wie REWE, dm, Apotheke ...)
 async function searchNearby(text, c) {
   const rx = text.trim().split(/\s+/).map(w => w.replace(/[\\^$.|?*+()[\]{}"]/g, '\\$&')).join('.*');
-  let els = [];
-  for (const [radius, need] of [[3000, 4], [8000, 4], [20000, 1]]) {
-    const a = `(around:${radius},${c.lat},${c.lng})`;
-    const j = await overpass(`[out:json][timeout:20];(nwr${a}["name"~"${rx}",i];nwr${a}["brand"~"${rx}",i];nwr${a}["operator"~"${rx}",i]["shop"];);out center tags 150;`);
-    els = (j.elements || []).filter(e => { const t = e.tags || {}; return !t.highway && !t.railway && !t.boundary && (t.shop || t.amenity || t.office || t.tourism || t.leisure || t.craft || t.healthcare || t.building || t.name); });
-    if (els.length >= need) break;
-  }
-  return els.map(el => {
+  const a = `(around:6000,${c.lat},${c.lng})`;
+  const j = await overpass(`[out:json][timeout:8];(nwr${a}["name"~"${rx}",i]["shop"];nwr${a}["brand"~"${rx}",i];nwr${a}["name"~"${rx}",i]["amenity"];);out center tags 80;`);
+  return (j.elements || []).map(el => {
     const t = el.tags || {}, p = el.center || el;
     const street = [t['addr:street'], t['addr:housenumber']].filter(Boolean).join(' ');
     return {name:t.name || t.brand, sub:[street, [t['addr:postcode'], t['addr:city'] || t['addr:suburb']].filter(Boolean).join(' ')].filter(Boolean).join(', '),
             lat:p.lat, lng:p.lon};
   }).filter(x => x.name && isFinite(x.lat) && isFinite(x.lng));
 }
+const boxAround = (c, d) => ({minLon:c.lng - d * 1.6, minLat:c.lat - d, maxLon:c.lng + d * 1.6, maxLat:c.lat + d});
 async function searchPhoton(text, c) {
-  const base = `https://photon.komoot.io/api/?q=${encodeURIComponent(text)}&lat=${c.lat}&lon=${c.lng}&limit=40`;
-  let j = {features:[]};
-  for (const d of [.07, .2]) {
-    const bbox = `${c.lng - d * 1.6},${c.lat - d},${c.lng + d * 1.6},${c.lat + d}`;
-    j = await getJSON(base + `&bbox=${bbox}`);
-    if ((j.features || []).length >= 4) break;
-  }
-  if (!(j.features || []).length) j = await getJSON(base);
+  const b = boxAround(c, .1);
+  const base = `https://photon.komoot.io/api/?q=${encodeURIComponent(text)}&lat=${c.lat}&lon=${c.lng}&limit=30`;
+  let j = await getJSON(base + `&bbox=${b.minLon},${b.minLat},${b.maxLon},${b.maxLat}`, 7000);
+  if (!(j.features || []).length) j = await getJSON(base, 7000);
   return (j.features || []).map(f => {
     const p = f.properties || {};
     const street = [p.street, p.housenumber].filter(Boolean).join(' ');
@@ -935,10 +928,8 @@ async function searchPhoton(text, c) {
   });
 }
 async function searchNominatim(text, c) {
-  const d = .25, box = `${c.lng - d},${c.lat + d},${c.lng + d},${c.lat - d}`;
-  const base = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=30&accept-language=de&q=${encodeURIComponent(text)}`;
-  let j = await getJSON(base + `&viewbox=${box}&bounded=1`);
-  if (!j.length) j = await getJSON(base);
+  const b = boxAround(c, .1);
+  const j = await getJSON(`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=20&accept-language=de&q=${encodeURIComponent(text)}&viewbox=${b.minLon},${b.maxLat},${b.maxLon},${b.minLat}&bounded=1`, 7000);
   return j.map(x => {
     const a = x.address || {}, street = [a.road, a.house_number].filter(Boolean).join(' ');
     const name = x.name || street || (x.display_name || '').split(',')[0] || 'Ort';
@@ -987,28 +978,30 @@ function locMessage() {
           2:'Dein iPhone findet den Standort gerade nicht. Prüfe in den Einstellungen, ob die Ortungsdienste an sind.',
           3:'Die Ortung dauert zu lange. Versuch es nochmal oder geh kurz ans Fenster oder nach draußen.'}[locError] || 'Dein Standort ist unbekannt.';
 }
-async function doSearch(text, fit) {
+let searchFoot = '';
+async function doSearch(text, fit, quick) {
   const seq = ++searchSeq;
   showSearchMsg('Suche läuft …');
-  await ensureLocation();
+  if (!userPos) await Promise.race([ensureLocation(), new Promise(r => setTimeout(r, 2500))]);
   if (seq !== searchSeq) return;
   const c = userPos || map.getCenter();
-  let list = null; const errs = [];
-  const jobs = [['Photon', searchPhoton(text, c)]];
-  if (!/\d/.test(text)) jobs.unshift(['Umkreis', searchNearby(text, c)]);
-  const settled = await Promise.allSettled(jobs.map(x => x[1]));
-  if (seq !== searchSeq) return;
-  settled.forEach((r, k) => { if (r.status === 'fulfilled') list = (list || []).concat(r.value); else { console.error(jobs[k][0], r.reason); errs.push(`${jobs[k][0]}: ${r.reason && r.reason.message}`); } });
-  if (!list || !list.length) {
-    try { const r = await searchNominatim(text, c); if (seq !== searchSeq) return; list = r; }
-    catch (e) { console.error('Nominatim', e); errs.push(`Nominatim: ${e.message}`); }
-  }
-  if (seq !== searchSeq) return;
-  if (list === null) { showSearchMsg('Suche nicht erreichbar. ' + errs.join(' | ')); return; }
-  results = dedupe(list.filter(x => isFinite(x.lat) && isFinite(x.lng)).sort((a, b) => metersBetween(c, a) - metersBetween(c, b))).slice(0, 8);
-  searched = true; pickedIdx = -1;
-  drawResultPins(); renderResults();
-  if (fit && results.length) map.fitBounds(L.latLngBounds(results.map(x => [x.lat, x.lng])).pad(.3), {maxZoom:16});
+  // Tippen: nur schneller Dienst. Enter: alle Quellen, Treffer erscheinen sobald sie da sind.
+  const jobs = [['Photon', searchPhoton]];
+  if (!quick) { jobs.push(['Nominatim', searchNominatim]); if (!/\d/.test(text)) jobs.push(['Umkreis', searchNearby]); }
+  let all = [], pending = jobs.length, fitted = false;
+  const info = [];
+  const apply = () => {
+    results = dedupe(all.filter(x => isFinite(x.lat) && isFinite(x.lng)).sort((a, b) => metersBetween(c, a) - metersBetween(c, b))).slice(0, 8);
+    searched = true; pickedIdx = -1; drawResultPins();
+    searchFoot = (pending ? 'Suche läuft noch … ' : '') + info.join(', ');
+    if (!results.length && pending) showSearchMsg('Suche läuft …'); else renderResults();
+    if (fit && results.length && !fitted) { fitted = true; map.fitBounds(L.latLngBounds(results.map(x => [x.lat, x.lng])).pad(.3), {maxZoom:16}); }
+  };
+  jobs.forEach(([name, fn]) => {
+    fn(text, c).then(r => { if (seq !== searchSeq) return; all = all.concat(r); info.push(`${name} ${r.length}`); })
+      .catch(e => { console.error(name, e); info.push(`${name} Fehler`); })
+      .finally(() => { if (seq !== searchSeq) return; pending--; apply(); });
+  });
 }
 function pickResult(i) {
   const r = results[i]; if (!r) return;
@@ -1023,7 +1016,7 @@ $('#q').addEventListener('input', () => {
   const v = $('#q').value.trim(); $('#qClear').hidden = !$('#q').value;
   clearTimeout(searchTimer);
   if (v.length < 2) { results = []; searched = false; drawResultPins(); renderResults(); return; }
-  searchTimer = setTimeout(() => doSearch(v, false), 500);
+  searchTimer = setTimeout(() => doSearch(v, false, true), 600);
 });
 $('#q').addEventListener('keydown', e => {
   if (e.key !== 'Enter') return;
