@@ -659,9 +659,7 @@ const actions = {
     if (!navigator.geolocation) return toast('Standort nicht verfügbar');
     try {
       navigator.geolocation.getCurrentPosition(p => {
-        userPos = {lat:p.coords.latitude, lng:p.coords.longitude};
-        if (userMarker) map.removeLayer(userMarker);
-        userMarker = L.marker(userPos, {icon:L.divIcon({className:'', html:'<div class="me-dot"></div>', iconSize:[16,16], iconAnchor:[8,8]}), interactive:false}).addTo(map);
+        setUserPos(p.coords.latitude, p.coords.longitude);
         map.setView(userPos, 16); renderAll();
       }, () => toast('Standort nicht erlaubt. Prüfe die Einstellungen in Safari.'), {enableHighAccuracy:true, timeout:10000});
     } catch (e) { toast('Standort nicht verfügbar'); }
@@ -883,7 +881,10 @@ async function getJSON(url, ms = 8000) {
   } finally { clearTimeout(t); }
 }
 async function searchPhoton(text, c) {
-  const j = await getJSON(`https://photon.komoot.io/api/?q=${encodeURIComponent(text)}&lat=${c.lat}&lon=${c.lng}&limit=8`);
+  const d = .3, bbox = `${c.lng - d},${c.lat - d},${c.lng + d},${c.lat + d}`;
+  const base = `https://photon.komoot.io/api/?q=${encodeURIComponent(text)}&lat=${c.lat}&lon=${c.lng}&limit=40`;
+  let j = await getJSON(base + `&bbox=${bbox}`);
+  if (!(j.features || []).length) j = await getJSON(base);
   return (j.features || []).map(f => {
     const p = f.properties || {};
     const street = [p.street, p.housenumber].filter(Boolean).join(' ');
@@ -893,7 +894,7 @@ async function searchPhoton(text, c) {
 }
 async function searchNominatim(text, c) {
   const d = .25, box = `${c.lng - d},${c.lat + d},${c.lng + d},${c.lat - d}`;
-  const base = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=8&accept-language=de&q=${encodeURIComponent(text)}`;
+  const base = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=30&accept-language=de&q=${encodeURIComponent(text)}`;
   let j = await getJSON(base + `&viewbox=${box}&bounded=1`);
   if (!j.length) j = await getJSON(base);
   return j.map(x => {
@@ -904,9 +905,28 @@ async function searchNominatim(text, c) {
   });
 }
 function showSearchMsg(msg) { $('#results').innerHTML = `<p class="res-none">${esc(msg)}</p>`; setResultsOpen(true); }
+let locAsked = false;
+function setUserPos(lat, lng) {
+  userPos = {lat, lng};
+  if (userMarker) map.removeLayer(userMarker);
+  userMarker = L.marker(userPos, {icon:L.divIcon({className:'', html:'<div class="me-dot"></div>', iconSize:[16,16], iconAnchor:[8,8]}), interactive:false}).addTo(map);
+}
+function ensureLocation() {
+  if (userPos || locAsked || !navigator.geolocation) return Promise.resolve();
+  locAsked = true;
+  return new Promise(res => {
+    try {
+      navigator.geolocation.getCurrentPosition(p => { setUserPos(p.coords.latitude, p.coords.longitude); res(); }, () => res(), {timeout:4000, maximumAge:60000});
+    } catch (e) { res(); }
+    setTimeout(res, 4500);
+  });
+}
 async function doSearch(text, fit) {
-  const seq = ++searchSeq, c = userPos || map.getCenter();
+  const seq = ++searchSeq;
   showSearchMsg('Suche läuft …');
+  await ensureLocation();
+  if (seq !== searchSeq) return;
+  const c = userPos || map.getCenter();
   let list = null, errs = [];
   for (const [name, fn] of [['Photon', searchPhoton], ['Nominatim', searchNominatim]]) {
     try { const r = await fn(text, c); if (seq !== searchSeq) return; if (r.length) { list = r; break; } if (list === null) list = []; }
@@ -914,7 +934,7 @@ async function doSearch(text, fit) {
   }
   if (seq !== searchSeq) return;
   if (list === null) { showSearchMsg('Suche nicht erreichbar. ' + errs.join(' | ')); return; }
-  results = list.filter(x => isFinite(x.lat) && isFinite(x.lng));
+  results = list.filter(x => isFinite(x.lat) && isFinite(x.lng)).sort((a, b) => metersBetween(c, a) - metersBetween(c, b)).slice(0, 8);
   searched = true; pickedIdx = -1;
   drawResultPins(); renderResults();
   if (fit && results.length) map.fitBounds(L.latLngBounds(results.map(x => [x.lat, x.lng])).pad(.3), {maxZoom:16});
