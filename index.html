@@ -74,7 +74,7 @@ svg.ic.fill{fill:currentColor;stroke:none}
   background-image:linear-gradient(rgba(255,255,255,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.045) 1px,transparent 1px);
   background-size:56px 56px}
 .leaflet-container{background-color:#14163a;font-family:var(--body)}
-#map.base-dark .leaflet-tile-pane{filter:invert(1) hue-rotate(195deg) brightness(.92) saturate(.75) contrast(.95)}
+#map.base-dark .leaflet-tile-pane{filter:sepia(1) hue-rotate(190deg) saturate(2.2) brightness(1.15) contrast(1.05)}
 .leaflet-bottom.leaflet-right{right:auto;left:0}
 .leaflet-bottom{bottom:calc(84px + env(safe-area-inset-bottom))}
 .leaflet-control-attribution{background:rgba(14,16,36,.7)!important;color:var(--muted)!important;font-size:9px!important}
@@ -327,18 +327,24 @@ const map = L.map('map', {zoomControl:false, attributionControl:true}).setView([
 map.attributionControl.setPrefix(false);
 let tilesOk = 0, tilesBad = 0;
 const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:'© OpenStreetMap-Mitwirkende'});
+const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
+const dark = L.tileLayer(ESRI + 'Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {maxZoom:19, maxNativeZoom:16, attribution:'Esri, HERE, Garmin, OpenStreetMap-Mitwirkende'});
+const darkLabels = L.tileLayer(ESRI + 'Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {maxZoom:19, maxNativeZoom:16});
 const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom:19, attribution:'Esri, Maxar, Earthstar Geographics'});
 const satLabels = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {maxZoom:19});
-osm.on('tileload', () => { tilesOk++; $('#tileNote').classList.remove('show'); });
-osm.on('tileerror', () => { tilesBad++; if (!tilesOk && tilesBad > 3) $('#tileNote').classList.add('show'); });
+[osm, dark, sat].forEach(l => {
+  l.on('tileload', () => { tilesOk++; $('#tileNote').classList.remove('show'); });
+  l.on('tileerror', () => { tilesBad++; if (!tilesOk && tilesBad > 3) $('#tileNote').classList.add('show'); });
+});
 const BASES = {dark:'Nacht', light:'Hell', sat:'Satellit'};
 let baseKey = 'dark';
 try { baseKey = localStorage.getItem('sq-base') || 'dark'; } catch (e) {}
 if (!BASES[baseKey]) baseKey = 'dark';
 function setBase(k) {
   baseKey = k;
-  [osm, sat, satLabels].forEach(l => map.hasLayer(l) && map.removeLayer(l));
-  if (k === 'sat') { sat.addTo(map); satLabels.addTo(map); } else osm.addTo(map);
+  [osm, dark, darkLabels, sat, satLabels].forEach(l => map.hasLayer(l) && map.removeLayer(l));
+  tilesOk = 0; tilesBad = 0;
+  if (k === 'sat') { sat.addTo(map); satLabels.addTo(map); } else if (k === 'dark') { dark.addTo(map); darkLabels.addTo(map); } else osm.addTo(map);
   const m = $('#map'); Object.keys(BASES).forEach(b => m.classList.toggle('base-' + b, b === k));
   try { localStorage.setItem('sq-base', k); } catch (e) {}
   $('#layerMenu').innerHTML = Object.entries(BASES).map(([key, n]) => `<button role="menuitemradio" aria-checked="${key === k}" class="${key === k ? 'on' : ''}" data-a="base" data-v="${key}">${n}</button>`).join('');
