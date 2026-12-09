@@ -127,6 +127,7 @@ svg.ic.fill{fill:currentColor;stroke:none}
 .res b{display:block;font-weight:600;overflow-wrap:anywhere}
 .res small{display:block;color:var(--muted);overflow-wrap:anywhere}
 .res .d{color:var(--mint);font-weight:600;font-size:13px;white-space:nowrap}
+.res-note{margin:0;padding:10px 14px;color:var(--gold);font-size:13px;border-bottom:1px solid var(--line)}
 .res-none{margin:0;padding:14px;color:var(--muted)}
 .sdot{width:18px;height:18px;border-radius:50%;background:var(--mint);border:3px solid #052a22;box-shadow:0 0 0 3px rgba(95,245,209,.35)}
 .sdot.sel{background:var(--pink);box-shadow:0 0 0 4px rgba(255,95,162,.4)}
@@ -661,7 +662,8 @@ const actions = {
       navigator.geolocation.getCurrentPosition(p => {
         setUserPos(p.coords.latitude, p.coords.longitude);
         map.setView(userPos, 16); renderAll();
-      }, () => toast('Standort nicht erlaubt. Prüfe die Einstellungen in Safari.'), {enableHighAccuracy:true, timeout:10000});
+        if ($('#q').value.trim().length >= 2) doSearch($('#q').value.trim(), false);
+      }, () => toast('Kein Standort. iPhone-Einstellungen, Datenschutz, Ortungsdienste, Safari-Websites prüfen.'), {enableHighAccuracy:true, timeout:10000});
     } catch (e) { toast('Standort nicht verfügbar'); }
   },
   finish: el => {
@@ -840,6 +842,7 @@ async function enter() {
   renderAll(); subscribe();
   const open = S.quests.filter(q => q.status !== 'done');
   if (open.length) map.fitBounds(L.latLngBounds(open.map(q => [q.lat, q.lng])).pad(.4), {maxZoom:16});
+  autoLocate(!open.length);
 }
 
 
@@ -869,7 +872,8 @@ function renderResults() {
   const el = $('#results');
   if (!results.length) { el.innerHTML = searched ? '<p class="res-none">Nichts gefunden. Versuch einen anderen Namen oder eine Adresse.</p>' : ''; setResultsOpen(searched); return; }
   const c = userPos || map.getCenter();
-  el.innerHTML = results.map((r, i) => `<button class="res" role="option" data-a="pick" data-i="${i}"><span><b>${esc(r.name)}</b><small>${esc(r.sub)}</small></span><span class="d">${fmtDist(metersBetween(c, r))}</span></button>`).join('');
+  const note = userPos ? '' : `<p class="res-note">Dein Standort ist unbekannt. Die Entfernung zählt ab der Kartenmitte. <button class="link" data-a="locate" style="padding:0">Standort nutzen</button></p>`;
+  el.innerHTML = note + results.map((r, i) => `<button class="res" role="option" data-a="pick" data-i="${i}"><span><b>${esc(r.name)}</b><small>${esc(r.sub)}</small></span><span class="d">${fmtDist(metersBetween(c, r))}</span></button>`).join('');
   setResultsOpen(true);
 }
 async function getJSON(url, ms = 8000) {
@@ -912,14 +916,25 @@ function setUserPos(lat, lng) {
   userMarker = L.marker(userPos, {icon:L.divIcon({className:'', html:'<div class="me-dot"></div>', iconSize:[16,16], iconAnchor:[8,8]}), interactive:false}).addTo(map);
 }
 function ensureLocation() {
-  if (userPos || locAsked || !navigator.geolocation) return Promise.resolve();
-  locAsked = true;
+  if (userPos || !navigator.geolocation) return Promise.resolve();
   return new Promise(res => {
     try {
-      navigator.geolocation.getCurrentPosition(p => { setUserPos(p.coords.latitude, p.coords.longitude); res(); }, () => res(), {timeout:4000, maximumAge:60000});
+      navigator.geolocation.getCurrentPosition(p => { setUserPos(p.coords.latitude, p.coords.longitude); res(); }, () => res(), {timeout:3500, maximumAge:120000});
     } catch (e) { res(); }
-    setTimeout(res, 4500);
+    setTimeout(res, 4000);
   });
+}
+// Beim Start still orten, wenn Safari die Freigabe schon hat
+function autoLocate(centerMap) {
+  if (!navigator.geolocation || !navigator.permissions) return;
+  navigator.permissions.query({name:'geolocation'}).then(st => {
+    if (st.state !== 'granted') return;
+    navigator.geolocation.getCurrentPosition(p => {
+      setUserPos(p.coords.latitude, p.coords.longitude);
+      if (centerMap) map.setView(userPos, 15);
+      renderAll();
+    }, () => {}, {timeout:8000, maximumAge:120000});
+  }).catch(() => {});
 }
 async function doSearch(text, fit) {
   const seq = ++searchSeq;
