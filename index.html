@@ -244,7 +244,7 @@ input[type=email],input[type=password]{background:var(--bg);border:1px solid var
       <div id="map"></div>
       <div id="tileNote">Die Kartenkacheln laden hier nicht. Auf deiner eigenen Seite siehst du die echte Karte.</div>
       <div id="placeBar"><span>Tippe auf die Karte, um den Ort zu setzen.</span><button data-a="cancel-place">Abbrechen</button></div>
-      <div id="search" role="search"><span id="searchIc"></span><input id="q" type="search" placeholder="Ort oder Adresse suchen, z. B. REWE" autocomplete="off" autocapitalize="off" enterkeyhint="search" aria-label="Ort suchen"><button id="qClear" type="button" aria-label="Suche löschen" hidden></button></div>
+      <div id="search" role="search"><span id="searchIc"></span><input id="q" type="search" placeholder="Ort suchen, z. B. REWE, dann Enter" autocomplete="off" autocapitalize="off" enterkeyhint="search" aria-label="Ort suchen"><button id="qClear" type="button" aria-label="Suche löschen" hidden></button></div>
       <div id="results" role="listbox" aria-label="Suchergebnisse"></div>
       <div id="placeCard"></div>
       <div id="questCard"></div>
@@ -890,8 +890,8 @@ async function getJSON(url, ms = 8000) {
 }
 async function overpass(q) {
   let lastErr;
-  for (const host of ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']) {
-    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 7000);
+  for (const host of ['https://overpass-api.de/api/interpreter']) {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 6000);
     try {
       const r = await fetch(host, {method:'POST', body:'data=' + encodeURIComponent(q), headers:{'Content-Type':'application/x-www-form-urlencoded'}, signal:ctl.signal});
       if (!r.ok) throw new Error('HTTP ' + r.status);
@@ -918,8 +918,8 @@ const boxAround = (c, d) => ({minLon:c.lng - d * 1.6, minLat:c.lat - d, maxLon:c
 async function searchPhoton(text, c) {
   const b = boxAround(c, .1);
   const base = `https://photon.komoot.io/api/?q=${encodeURIComponent(text)}&lat=${c.lat}&lon=${c.lng}&limit=30`;
-  let j = await getJSON(base + `&bbox=${b.minLon},${b.minLat},${b.maxLon},${b.maxLat}`, 7000);
-  if (!(j.features || []).length) j = await getJSON(base, 7000);
+  let j = await getJSON(base + `&bbox=${b.minLon},${b.minLat},${b.maxLon},${b.maxLat}`, 4000);
+  if (!(j.features || []).length) j = await getJSON(base, 4000);
   return (j.features || []).map(f => {
     const p = f.properties || {};
     const street = [p.street, p.housenumber].filter(Boolean).join(' ');
@@ -927,15 +927,25 @@ async function searchPhoton(text, c) {
             lat:f.geometry.coordinates[1], lng:f.geometry.coordinates[0]};
   });
 }
+const kmBox = (c, km) => { const dLat = km / 111, dLon = km / (111 * Math.cos(c.lat * Math.PI / 180)); return {l:c.lng - dLon, t:c.lat + dLat, r:c.lng + dLon, b:c.lat - dLat}; };
+function nomMap(x) {
+  const a = x.address || {}, street = [a.road, a.house_number].filter(Boolean).join(' ');
+  const name = x.name || street || (x.display_name || '').split(',')[0] || 'Ort';
+  const town = a.city || a.town || a.village || a.municipality || a.suburb;
+  return {name, sub:[name === street ? '' : street, [a.postcode, town].filter(Boolean).join(' ')].filter(Boolean).join(', '), lat:parseFloat(x.lat), lng:parseFloat(x.lon)};
+}
+// Schnellster und zuverlässigster Dienst: erst kleiner Umkreis, dann größer, bis genug Treffer da sind
 async function searchNominatim(text, c) {
-  const b = boxAround(c, .1);
-  const j = await getJSON(`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=20&accept-language=de&q=${encodeURIComponent(text)}&viewbox=${b.minLon},${b.maxLat},${b.maxLon},${b.minLat}&bounded=1`, 7000);
-  return j.map(x => {
-    const a = x.address || {}, street = [a.road, a.house_number].filter(Boolean).join(' ');
-    const name = x.name || street || (x.display_name || '').split(',')[0] || 'Ort';
-    return {name, sub:[name === street ? '' : street, [a.postcode, a.city || a.town || a.village || a.suburb].filter(Boolean).join(' ')].filter(Boolean).join(', '),
-            lat:parseFloat(x.lat), lng:parseFloat(x.lon)};
-  });
+  const base = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=40&accept-language=de&q=${encodeURIComponent(text)}`;
+  if (/\d/.test(text)) { const b = kmBox(c, 25); return (await getJSON(base + `&viewbox=${b.l},${b.t},${b.r},${b.b}`, 8000)).map(nomMap); }
+  let out = [];
+  for (const km of [2.5, 7, 18]) {
+    const b = kmBox(c, km);
+    out = (await getJSON(base + `&viewbox=${b.l},${b.t},${b.r},${b.b}&bounded=1`, 8000)).map(nomMap);
+    if (out.length >= 4) break;
+    await new Promise(r => setTimeout(r, 1100)); // Nominatim erlaubt höchstens eine Anfrage pro Sekunde
+  }
+  return out;
 }
 function showSearchMsg(msg) { $('#results').innerHTML = `<p class="res-none">${esc(msg)}</p>`; setResultsOpen(true); }
 const dedupe = list => list.filter((x, i) => list.findIndex(y => y.name.toLowerCase() === x.name.toLowerCase() && metersBetween(x, y) < 150) === i);
@@ -986,8 +996,8 @@ async function doSearch(text, fit, quick) {
   if (seq !== searchSeq) return;
   const c = userPos || map.getCenter();
   // Tippen: nur schneller Dienst. Enter: alle Quellen, Treffer erscheinen sobald sie da sind.
-  const jobs = [['Photon', searchPhoton]];
-  if (!quick) { jobs.push(['Nominatim', searchNominatim]); if (!/\d/.test(text)) jobs.push(['Umkreis', searchNearby]); }
+  const jobs = [['Nominatim', searchNominatim], ['Photon', searchPhoton]];
+  if (!/\d/.test(text)) jobs.push(['Umkreis', searchNearby]);
   let all = [], pending = jobs.length, fitted = false;
   const info = [];
   const apply = () => {
@@ -1016,7 +1026,6 @@ $('#q').addEventListener('input', () => {
   const v = $('#q').value.trim(); $('#qClear').hidden = !$('#q').value;
   clearTimeout(searchTimer);
   if (v.length < 2) { results = []; searched = false; drawResultPins(); renderResults(); return; }
-  searchTimer = setTimeout(() => doSearch(v, false, true), 600);
 });
 $('#q').addEventListener('keydown', e => {
   if (e.key !== 'Enter') return;
