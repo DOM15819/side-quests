@@ -887,6 +887,34 @@ async function getJSON(url, ms = 8000) {
     return await r.json();
   } finally { clearTimeout(t); }
 }
+async function overpass(q) {
+  let lastErr;
+  for (const host of ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter']) {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 12000);
+    try {
+      const r = await fetch(host, {method:'POST', body:'data=' + encodeURIComponent(q), headers:{'Content-Type':'application/x-www-form-urlencoded'}, signal:ctl.signal});
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return await r.json();
+    } catch (e) { lastErr = e; } finally { clearTimeout(t); }
+  }
+  throw lastErr;
+}
+// Läden und Orte mit passendem Namen im Umkreis (Ketten wie REWE, dm, Apotheke ...)
+async function searchNearby(text, c) {
+  const rx = text.trim().split(/\s+/).map(w => w.replace(/[\\^$.|?*+()[\]{}"]/g, '\\$&')).join('.*');
+  let els = [];
+  for (const [radius, need] of [[3000, 3], [10000, 3], [40000, 1]]) {
+    const j = await overpass(`[out:json][timeout:15];nwr[~"^(name|brand)$"~"${rx}",i][!highway][!railway][!boundary](around:${radius},${c.lat},${c.lng});out center tags 60;`);
+    els = j.elements || [];
+    if (els.length >= need) break;
+  }
+  return els.map(el => {
+    const t = el.tags || {}, p = el.center || el;
+    const street = [t['addr:street'], t['addr:housenumber']].filter(Boolean).join(' ');
+    return {name:t.name || t.brand, sub:[street, [t['addr:postcode'], t['addr:city'] || t['addr:suburb']].filter(Boolean).join(' ')].filter(Boolean).join(', '),
+            lat:p.lat, lng:p.lon};
+  }).filter(x => x.name && isFinite(x.lat) && isFinite(x.lng));
+}
 async function searchPhoton(text, c) {
   const d = .3, bbox = `${c.lng - d},${c.lat - d},${c.lng + d},${c.lat + d}`;
   const base = `https://photon.komoot.io/api/?q=${encodeURIComponent(text)}&lat=${c.lat}&lon=${c.lng}&limit=40`;
@@ -912,6 +940,7 @@ async function searchNominatim(text, c) {
   });
 }
 function showSearchMsg(msg) { $('#results').innerHTML = `<p class="res-none">${esc(msg)}</p>`; setResultsOpen(true); }
+const dedupe = list => list.filter((x, i) => list.findIndex(y => y.name === x.name && metersBetween(x, y) < 40) === i);
 let locAsked = false;
 function setUserPos(lat, lng) {
   userPos = {lat, lng};
@@ -958,13 +987,16 @@ async function doSearch(text, fit) {
   if (seq !== searchSeq) return;
   const c = userPos || map.getCenter();
   let list = null, errs = [];
-  for (const [name, fn] of [['Photon', searchPhoton], ['Nominatim', searchNominatim]]) {
+  const providers = [['Photon', searchPhoton], ['Nominatim', searchNominatim]];
+  if (!/\d/.test(text)) providers.unshift(['Umkreis', searchNearby]);
+  for (const [name, fn] of providers) {
     try { const r = await fn(text, c); if (seq !== searchSeq) return; if (r.length) { list = r; break; } if (list === null) list = []; }
     catch (e) { console.error(name, e); errs.push(`${name}: ${e.message}`); }
   }
   if (seq !== searchSeq) return;
   if (list === null) { showSearchMsg('Suche nicht erreichbar. ' + errs.join(' | ')); return; }
   results = list.filter(x => isFinite(x.lat) && isFinite(x.lng)).sort((a, b) => metersBetween(c, a) - metersBetween(c, b)).slice(0, 8);
+  results = dedupe(results);
   searched = true; pickedIdx = -1;
   drawResultPins(); renderResults();
   if (fit && results.length) map.fitBounds(L.latLngBounds(results.map(x => [x.lat, x.lng])).pad(.3), {maxZoom:16});
