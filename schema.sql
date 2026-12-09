@@ -18,6 +18,7 @@ create table public.quests (
   to_user uuid not null,
   title text not null check (char_length(title) between 1 and 60),
   descr text not null default '',
+  place text,
   reward int not null check (reward between 1 and 10000),
   lat double precision not null,
   lng double precision not null,
@@ -131,3 +132,6 @@ grant execute on function public.join_couple(text, text) to authenticated;
 
 -- Live-Updates
 alter publication supabase_realtime add table public.quests, public.offers, public.wallet, public.activity, public.members;
+
+-- Nachträglich für bestehende Datenbanken (Ort als eigene Spalte):
+alter table public.quests add column if not exists place text;

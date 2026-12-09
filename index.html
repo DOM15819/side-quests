@@ -133,6 +133,11 @@ svg.ic.fill{fill:currentColor;stroke:none}
 #placeCard{position:absolute;z-index:1200;left:16px;right:16px;top:calc(122px + env(safe-area-inset-top));max-width:520px;margin:0 auto;display:none}
 #placeCard.show{display:block}
 
+.place-row{display:flex;gap:10px;align-items:flex-start;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:12px;color:var(--text);overflow-wrap:anywhere}
+.place-row svg{color:var(--mint);margin-top:2px}
+.q-place{margin:0;display:flex;gap:8px;align-items:flex-start;color:var(--mint);font-weight:600;font-size:14px;overflow-wrap:anywhere}
+.q-place svg{width:16px;height:16px;margin-top:2px}
+
 /* Quest card */
 .quest{background:var(--panel);border-top:3px solid var(--pink);border-radius:6px;padding:12px 14px 14px;display:flex;flex-direction:column;gap:8px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
 .quest.by-me{border-top-color:var(--mint)}
@@ -406,6 +411,44 @@ function dist(q) {
   return m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toLocaleString('de-DE', {maximumFractionDigits:1})} km`;
 }
 
+
+/* ---------- Mission-Texte (Schlagwörter und Vorlagen, keine KI) ---------- */
+const FLAVOR = [
+  [/rewe|edeka|lidl|aldi|penny|netto|kaufland|rossmann|\bdm\b|einkauf|supermarkt|besorg|kauf/, [
+    'Erledige den Einkauf für {g}. Das wird {g} sehr freuen.', '{g} hat einen Einkaufszettel und großes Vertrauen in dich.', 'Ein voller Einkaufskorb macht {g} glücklich.']],
+  [/kaffee|café|cafe|latte|starbucks|americano|espresso|cappuccino/, [
+    '{g} braucht dringend Koffein. Du bist die Rettung.', 'Ein guter Kaffee, und {g} strahlt den ganzen Tag.', 'Liefere den Kaffee, bevor {g} einschläft.']],
+  [/essen|pizza|burger|döner|doener|restaurant|bäcker|brötchen|kuchen|\beis\b|sushi|mittag|abendessen|frühstück|lieferando|snack|schoko/, [
+    '{g} hat Hunger. Mach dich auf den Weg.', 'Gutes Essen, gute Laune. {g} wird es dir danken.', 'Bring {g} etwas Leckeres mit.']],
+  [/apotheke|medikament|tablette|arzt|rezept/, [
+    '{g} verlässt sich auf dich. Gesundheit geht vor.', 'Hol, was {g} braucht, und werde zum Helden des Tages.', 'Ein kleiner Weg und eine große Hilfe für {g}.']],
+  [/post|paket|dhl|hermes|dpd|brief|packstation/, [
+    '{g} wartet auf das Paket. Mach es möglich.', 'Erledige den Postweg für {g}.', 'Ein kurzer Stopp, und {g} hat einen Punkt weniger auf der Liste.']],
+  [/reinigung|wäsche|waschen|putz|spülmaschine|aufräum/, [
+    'Sauber und ohne Umweg: {g} wird es merken.', 'Ordnung schaffen, Punkte sammeln. {g} wird begeistert sein.', '{g} hat dafür gerade keine Zeit. Du schon.']],
+  [/blume|strauß|geschenk|überraschung|karte kaufen|schokolade/, [
+    'Eine kleine Überraschung für {g}. Das gibt ein Lächeln.', 'Bring etwas Schönes mit. {g} wird sich riesig freuen.', 'Kleine Geste, große Wirkung bei {g}.']],
+  [/möbel|ikea|aufbauen|repar|baumarkt|hornbach|obi|werkzeug|glühbirne/, [
+    'Handwerker-Einsatz für {g}. Das Werkzeug wartet.', 'Mach es zu Hause gemütlicher. {g} wird es lieben.', '{g} zählt auf deine handwerklichen Talente.']],
+  [/tanken|auto|werkstatt|tüv|waschstraße/, [
+    'Tank voll, {g} glücklich.', 'Erledige die Fahrt für {g}. Vollgas.', 'Eine Mission auf vier Rädern. {g} ist dir dankbar.']],
+  [/kino|film|date|spazier|wein|bar\b|konzert|abend/, [
+    'Eine gute Zeit wartet. {g} freut sich auf dich.', 'Mach den Abend mit {g} unvergesslich.', 'Zeit zu zweit zählt doppelt. {g} freut sich.']]
+];
+const FLAVOR_DEFAULT = ['{g} wird das zu schätzen wissen.', '{g} zählt auf dich. Mach es zu deiner besten Mission.', 'Eine Mission für {g}. Der Lohn wartet.'];
+const FLAVOR_SELF = ['Das hast du dir verdient.', 'Eine Mission für dich selbst. Zieh es durch.', 'Kleiner Schritt, große Wirkung. Du schaffst das.'];
+function flavorFor(q, giverName) {
+  const self = q.from_user === q.to_user;
+  const h = [...String(q.id)].reduce((a, c) => a + c.charCodeAt(0), 0);
+  let list = self ? FLAVOR_SELF : FLAVOR_DEFAULT;
+  if (!self) {
+    const text = `${q.title} ${q.descr || ''} ${q.place || ''}`.toLowerCase();
+    const hit = FLAVOR.find(([re]) => re.test(text));
+    if (hit) list = hit[1];
+  }
+  return list[h % list.length].replaceAll('{g}', giverName);
+}
+
 /* ---------- Quest card ---------- */
 function questHTML(q, inMap) {
   const giver = U(q.from_user), taker = U(q.to_user);
@@ -433,7 +476,8 @@ function questHTML(q, inMap) {
       <span class="reward">+${q.reward}</span>
       ${inMap ? `<button class="close-x" data-a="close-card" aria-label="Schließen">${ICONS.x}</button>` : ''}
     </div>
-    <p class="q-like">${ICONS.heart} ${self ? 'Das hast du dir verdient' : esc(giver.name) + ' wird das zu schätzen wissen'}</p>
+    <p class="q-like">${ICONS.heart} ${esc(flavorFor(q, giver.name))}</p>
+    ${q.place ? `<p class="q-place">${ICONS.map} ${esc(q.place)}</p>` : ''}
     ${q.descr ? `<p class="q-desc">${esc(q.descr)}</p>` : ''}
     ${safeImg(q.proof) && q.status === 'pending' ? `<img class="proof" src="${safeImg(q.proof)}" alt="Beweisfoto">` : ''}
     ${q.note && q.status === 'pending' ? `<p class="note">„${esc(q.note)}“</p>` : ''}
@@ -531,15 +575,18 @@ function startPlacing() {
   placing = true; $('#placeBar').classList.add('show'); $('#map').style.cursor = 'crosshair';
 }
 function stopPlacing() { placing = false; $('#placeBar').classList.remove('show'); $('#map').style.cursor = ''; }
-function openQuestSheet(latlng, prefill) {
+let tempPlace = '';
+function openQuestSheet(latlng, place) {
+  tempPlace = place || '';
   if (tempMarker) map.removeLayer(tempMarker);
   tempMarker = L.marker(latlng, {icon:pinIcon('temp', ICONS.plus)}).addTo(map);
   tempPos = latlng;
   const tname = soloOn() ? 'dich' : esc(other().name);
   openSheet(`<h2>Neue Quest für ${tname}</h2>
     <form id="f-quest" class="sheet-form" style="display:flex;flex-direction:column;gap:14px">
-      <label>Titel<input type="text" id="qt" maxlength="60" placeholder="Bring mir Kaffee" required autocomplete="off"></label>
-      <label>Was soll er oder sie tun?<textarea id="qd" maxlength="300" placeholder="Iced Americano bitte. Ich bin so müde.">${esc(prefill || '')}</textarea></label>
+      <label>Titel<input type="text" id="qt" maxlength="60" placeholder="Erledige meinen Einkauf" required autocomplete="off"></label>
+      ${place ? `<div style="display:flex;flex-direction:column;gap:6px"><span style="font-weight:600;font-size:14px;color:var(--muted)">Ort</span><div class="place-row">${ICONS.map}<span>${esc(place)}</span></div></div>` : ''}
+      <label>${soloOn() ? 'Was sollst du hier tun?' : 'Was soll ' + esc(other().name) + ' hier tun?'}<textarea id="qd" maxlength="300" placeholder="Milch, Eier und etwas Obst. Danke!"></textarea></label>
       <label>Belohnung in Credits
         <input type="number" id="qr" min="5" max="1000" step="5" value="50" inputmode="numeric" required>
       </label>
@@ -696,8 +743,16 @@ document.addEventListener('submit', e => {
   if (id === 'f-quest') run(async () => {
     const title = $('#qt').value.trim(); if (!title || !tempPos) return;
     const solo = soloOn();
-    await db(sb.from('quests').insert({couple_id:S.couple, from_user:S.me.id, to_user:solo ? S.me.id : S.partner.id, title, descr:$('#qd').value.trim(),
-      reward:Math.max(5, parseInt($('#qr').value, 10) || 50), lat:tempPos.lat, lng:tempPos.lng}));
+    const row = {couple_id:S.couple, from_user:S.me.id, to_user:solo ? S.me.id : S.partner.id, title, descr:$('#qd').value.trim(),
+      reward:Math.max(5, parseInt($('#qr').value, 10) || 50), lat:tempPos.lat, lng:tempPos.lng};
+    if (tempPlace) row.place = tempPlace;
+    let res = await sb.from('quests').insert(row);
+    if (res.error && tempPlace && /place/i.test(res.error.message || '')) {
+      // Spalte "place" fehlt noch in der Datenbank: Ort vorübergehend in die Beschreibung schreiben
+      delete row.place; row.descr = (`Ort: ${tempPlace}\n` + row.descr).slice(0, 300);
+      res = await sb.from('quests').insert(row);
+    }
+    if (res.error) throw res.error;
     await logAct(solo ? `${S.me.name} nimmt sich „${title}“ vor.` : `${S.me.name} schickt ${S.partner.name} auf „${title}“.`);
     closeSheet(); clearSearch(); await refresh(); toast(solo ? 'Quest angelegt' : `Quest an ${S.partner.name} gesendet`);
   });
@@ -864,9 +919,9 @@ actions.pick = el => pickResult(parseInt(el.dataset.i, 10));
 actions['close-place'] = hidePlace;
 actions['quest-here'] = () => {
   const r = results[pickedIdx]; if (!r) return;
-  const line = `Ort: ${r.name}${r.sub ? ', ' + r.sub : ''}.`;
+  const place = `${r.name}${r.sub ? ', ' + r.sub : ''}`;
   $('#placeCard').classList.remove('show');
-  openQuestSheet({lat:r.lat, lng:r.lng}, line);
+  openQuestSheet({lat:r.lat, lng:r.lng}, place);
 };
 $('#qClear').addEventListener('click', () => { clearSearch(); $('#q').focus(); });
 
