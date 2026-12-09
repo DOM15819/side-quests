@@ -74,7 +74,7 @@ svg.ic.fill{fill:currentColor;stroke:none}
   background-image:linear-gradient(rgba(255,255,255,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.045) 1px,transparent 1px);
   background-size:56px 56px}
 .leaflet-container{background-color:#14163a;font-family:var(--body)}
-.leaflet-tile-pane{filter:invert(1) hue-rotate(195deg) brightness(.92) saturate(.75) contrast(.95)}
+#map.base-dark .leaflet-tile-pane{filter:invert(1) hue-rotate(195deg) brightness(.92) saturate(.75) contrast(.95)}
 .leaflet-bottom.leaflet-right{right:auto;left:0}
 .leaflet-bottom{bottom:calc(84px + env(safe-area-inset-bottom))}
 .leaflet-control-attribution{background:rgba(14,16,36,.7)!important;color:var(--muted)!important;font-size:9px!important}
@@ -102,6 +102,12 @@ svg.ic.fill{fill:currentColor;stroke:none}
 .fab{position:absolute;z-index:1200;right:16px;bottom:calc(92px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px;align-items:flex-end}
 .fab .main{display:flex;align-items:center;gap:8px;background:var(--pink);color:#2a0b1b;border:0;border-radius:999px;padding:14px 20px;font-family:var(--display);
   text-transform:uppercase;letter-spacing:.04em;font-weight:600;font-size:17px;cursor:pointer;box-shadow:0 8px 24px rgba(255,95,162,.35)}
+
+#layerMenu{position:absolute;z-index:1250;right:72px;bottom:calc(196px + env(safe-area-inset-bottom));display:none;flex-direction:column;gap:6px;
+  background:rgba(20,22,58,.96);border:1px solid var(--line);border-radius:12px;padding:8px;min-width:150px}
+#layerMenu.show{display:flex}
+#layerMenu button{background:transparent;border:0;border-radius:8px;padding:10px 12px;text-align:left;font-weight:600;cursor:pointer;color:var(--text);min-height:44px}
+#layerMenu button.on{background:#363a77;color:var(--mint)}
 
 /* Quest card */
 .quest{background:var(--panel);border-top:3px solid var(--pink);border-radius:6px;padding:12px 14px 14px;display:flex;flex-direction:column;gap:8px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
@@ -207,7 +213,9 @@ input[type=email],input[type=password]{background:var(--bg);border:1px solid var
       <div id="tileNote">Die Kartenkacheln laden hier nicht. Auf deiner eigenen Seite siehst du die echte Karte.</div>
       <div id="placeBar"><span>Tippe auf die Karte, um den Ort zu setzen.</span><button data-a="cancel-place">Abbrechen</button></div>
       <div id="questCard"></div>
+      <div id="layerMenu" role="menu" aria-label="Kartenstil"></div>
       <div class="fab">
+        <button class="round" data-a="layers" aria-label="Kartenstil" id="layerBtn"></button>
         <button class="round" data-a="locate" aria-label="Mein Standort" id="locBtn"></button>
         <button class="main" data-a="new" id="newBtn"></button>
       </div>
@@ -249,6 +257,7 @@ const ICONS = {
   locate:'<svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>',
   plus:'<svg class="ic" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
   cam:'<svg class="ic" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
+  layers:'<svg class="ic" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 13l9 5 9-5"/></svg>',
   x:'<svg class="ic" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>'
 };
 
@@ -317,11 +326,23 @@ async function run(fn) { try { await fn(); } catch (e) { console.error(e); toast
 const map = L.map('map', {zoomControl:false, attributionControl:true}).setView([52.5200, 13.4050], 14);
 map.attributionControl.setPrefix(false);
 let tilesOk = 0, tilesBad = 0;
-const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-  maxZoom:19, attribution:'© OpenStreetMap-Mitwirkende'
-}).addTo(map);
-tiles.on('tileload', () => { tilesOk++; $('#tileNote').classList.remove('show'); });
-tiles.on('tileerror', () => { tilesBad++; if (!tilesOk && tilesBad > 3) $('#tileNote').classList.add('show'); });
+const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:'© OpenStreetMap-Mitwirkende'});
+const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom:19, attribution:'Esri, Maxar, Earthstar Geographics'});
+const satLabels = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {maxZoom:19});
+osm.on('tileload', () => { tilesOk++; $('#tileNote').classList.remove('show'); });
+osm.on('tileerror', () => { tilesBad++; if (!tilesOk && tilesBad > 3) $('#tileNote').classList.add('show'); });
+const BASES = {dark:'Nacht', light:'Hell', sat:'Satellit'};
+let baseKey = 'dark';
+try { baseKey = localStorage.getItem('sq-base') || 'dark'; } catch (e) {}
+if (!BASES[baseKey]) baseKey = 'dark';
+function setBase(k) {
+  baseKey = k;
+  [osm, sat, satLabels].forEach(l => map.hasLayer(l) && map.removeLayer(l));
+  if (k === 'sat') { sat.addTo(map); satLabels.addTo(map); } else osm.addTo(map);
+  const m = $('#map'); Object.keys(BASES).forEach(b => m.classList.toggle('base-' + b, b === k));
+  try { localStorage.setItem('sq-base', k); } catch (e) {}
+  $('#layerMenu').innerHTML = Object.entries(BASES).map(([key, n]) => `<button role="menuitemradio" aria-checked="${key === k}" class="${key === k ? 'on' : ''}" data-a="base" data-v="${key}">${n}</button>`).join('');
+}
 
 const pinLayer = L.layerGroup().addTo(map);
 let userPos = null, userMarker = null, tempMarker = null, placing = false, openCardId = null;
@@ -473,6 +494,7 @@ function startPlacing() {
 }
 function stopPlacing() { placing = false; $('#placeBar').classList.remove('show'); $('#map').style.cursor = ''; }
 map.on('click', e => {
+  $('#layerMenu').classList.remove('show');
   if (!placing) { hideCard(); return; }
   stopPlacing();
   tempMarker = L.marker(e.latlng, {icon:pinIcon('temp', ICONS.plus)}).addTo(map);
@@ -510,6 +532,8 @@ function resizeImage(file, cb) {
 
 const actions = {
   tab: el => setView(el.dataset.v),
+  layers: () => $('#layerMenu').classList.toggle('show'),
+  base: el => { setBase(el.dataset.v); $('#layerMenu').classList.remove('show'); },
   settings: () => openSheet(`<h2>Einstellungen</h2>
     <form id="f-settings" style="display:flex;flex-direction:column;gap:14px">
       <label>Dein Name<input type="text" id="n1" maxlength="20" value="${esc(S.me.name)}" required></label>
@@ -714,6 +738,8 @@ async function enter() {
 /* ---------- Start ---------- */
 $('#gearBtn').innerHTML = ICONS.gear;
 $('#locBtn').innerHTML = ICONS.locate;
+$('#layerBtn').innerHTML = ICONS.layers;
+setBase(baseKey);
 setView('map');
 renderNav();
 (async () => {
