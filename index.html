@@ -33,7 +33,7 @@
   color-scheme:dark;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-html,body{height:100%;margin:0}
+html,body{height:100%;margin:0;background:var(--bg)}
 body{background:var(--bg);color:var(--text);font-family:var(--body);font-size:16px;line-height:1.4;overflow:hidden;overscroll-behavior:none}
 button,input,textarea{font:inherit;color:inherit}
 h1,h2,h3{margin:0;font-family:var(--display);text-transform:uppercase;letter-spacing:.02em;text-wrap:balance}
@@ -70,13 +70,13 @@ svg.ic.fill{fill:currentColor;stroke:none}
 .empty{color:var(--muted);margin:0;padding:14px 16px;border:1px dashed var(--line);border-radius:10px}
 
 /* Map */
-#map{position:absolute;inset:0;background-color:#14163a;
+#map{position:fixed;top:0;left:0;right:0;height:100%;height:100lvh;background-color:#14163a;
   background-image:linear-gradient(rgba(255,255,255,.045) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.045) 1px,transparent 1px);
   background-size:56px 56px}
 .leaflet-container{background-color:#14163a;font-family:var(--body)}
 #map.base-dark .leaflet-tile-pane{filter:sepia(1) hue-rotate(190deg) saturate(2.2) brightness(1.15) contrast(1.05)}
 .leaflet-bottom.leaflet-right{right:auto;left:0}
-.leaflet-bottom{bottom:calc(84px + env(safe-area-inset-bottom))}
+.leaflet-bottom{bottom:calc(84px + env(safe-area-inset-bottom) + var(--below,0px))}
 .leaflet-control-attribution{background:rgba(14,16,36,.7)!important;color:var(--muted)!important;font-size:9px!important}
 .leaflet-control-attribution a{color:var(--muted)!important}
 #tileNote{position:absolute;left:16px;right:16px;bottom:calc(130px + env(safe-area-inset-bottom));z-index:1100;background:rgba(20,22,58,.92);border:1px solid var(--line);
@@ -755,11 +755,21 @@ async function enter() {
   if (open.length) map.fitBounds(L.latLngBounds(open.map(q => [q.lat, q.lng])).pad(.4), {maxZoom:16});
 }
 
+/* Karte reicht bis zum Bildschirmrand, auch unter die Safari-Leiste */
+function syncInset() {
+  const e = Math.max(0, $('#map').offsetHeight - window.innerHeight);
+  document.documentElement.style.setProperty('--below', e + 'px');
+  map.invalidateSize();
+}
+window.addEventListener('resize', syncInset);
+window.addEventListener('orientationchange', () => setTimeout(syncInset, 300));
+
 /* ---------- Start ---------- */
 $('#gearBtn').innerHTML = ICONS.gear;
 $('#locBtn').innerHTML = ICONS.locate;
 $('#layerBtn').innerHTML = ICONS.layers;
 setBase(baseKey);
+syncInset();
 setView('map');
 renderNav();
 (async () => {
