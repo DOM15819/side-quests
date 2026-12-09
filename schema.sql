@@ -19,6 +19,7 @@ create table public.quests (
   title text not null check (char_length(title) between 1 and 60),
   descr text not null default '',
   place text,
+  icon text,
   reward int not null check (reward between 1 and 10000),
   lat double precision not null,
   lng double precision not null,
@@ -135,3 +136,4 @@ alter publication supabase_realtime add table public.quests, public.offers, publ
 
 -- Nachträglich für bestehende Datenbanken (Ort als eigene Spalte):
 alter table public.quests add column if not exists place text;
+alter table public.quests add column if not exists icon text;
