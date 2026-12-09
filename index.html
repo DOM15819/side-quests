@@ -159,6 +159,28 @@ svg.ic.fill{fill:currentColor;stroke:none}
 .prow{display:flex;gap:10px;align-items:center;justify-content:space-between;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
 .prow b{display:block}.prow small{color:var(--muted);overflow-wrap:anywhere}
 
+.hero{position:relative;border-radius:14px;overflow:hidden;border:1px solid var(--line)}
+.hero svg{display:block;width:100%;height:auto}
+.hero.pop svg{animation:pop .7s cubic-bezier(.2,1.4,.4,1)}
+@keyframes pop{from{transform:scale(.85);opacity:.3}to{transform:scale(1);opacity:1}}
+.mode-tag{position:absolute;top:10px;left:10px;background:rgba(20,22,58,.85);border:1px solid var(--line);border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;color:var(--mint)}
+.bar{height:12px;border-radius:999px;background:var(--bg);border:1px solid var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--pink),var(--mint));border-radius:999px}
+.bar-l{display:flex;justify-content:space-between;font-size:13px;font-variant-numeric:tabular-nums}
+.split{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.split div{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:flex;flex-direction:column}
+.split b{color:var(--text)}
+.road{display:flex;flex-direction:column;gap:6px}
+.step{display:flex;gap:12px;align-items:center;padding:8px 10px;border-radius:10px;border:1px solid var(--line);opacity:.55}
+.step.done{opacity:1;border-color:rgba(95,245,209,.4)}
+.step.now{opacity:1;border-color:var(--pink);background:rgba(255,95,162,.1)}
+.step .n{width:30px;height:30px;border-radius:50%;background:var(--bg);display:grid;place-items:center;font-family:var(--display);font-weight:700;color:var(--muted);flex:none}
+.step.done .n{background:var(--mint);color:#052a22}
+.step.now .n{background:var(--pink);color:#2a0b1b}
+.step .t{display:flex;flex-direction:column;min-width:0}
+.step small{color:var(--muted)}
+@media (prefers-reduced-motion:reduce){.hero.pop svg{animation:none}}
+
 /* Quest card */
 .quest{background:var(--panel);border-top:3px solid var(--pink);border-radius:6px;padding:12px 14px 14px;display:flex;flex-direction:column;gap:8px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
 .quest.by-me{border-top-color:var(--mint)}
@@ -214,6 +236,7 @@ svg.ic.fill{fill:currentColor;stroke:none}
 #backdrop.show{display:flex}
 #sheet{width:100%;max-width:560px;max-height:90%;overflow-y:auto;background:var(--panel-2);border-top:3px solid var(--pink);border-radius:18px 18px 0 0;
   padding:20px 18px calc(22px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:14px}
+#sheet > *{flex-shrink:0}
 #sheet h2{font-size:26px}
 #sheet p{margin:0;color:var(--muted)}
 label{display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:14px;color:var(--muted)}
@@ -252,7 +275,7 @@ input[type=email],input[type=password]{background:var(--bg);border:1px solid var
 <body>
 <div id="app" data-view="map">
   <header id="top">
-    <div class="chip" id="chip" data-a="settings" role="button" tabindex="0" aria-label="Einstellungen"></div>
+    <div class="chip" id="chip" data-a="profile" role="button" tabindex="0" aria-label="Profil und Stufe"></div>
     <div class="icon-btns">
             <button class="round" data-a="settings" aria-label="Einstellungen" id="gearBtn"></button>
     </div>
@@ -371,6 +394,7 @@ async function refresh(first) {
     }
     attentionSeen = new Set(keys.keys());
     renderAll();
+    checkLevelUp(!!first);
   } catch (e) { console.error(e); toast('Keine Verbindung. Ich versuche es gleich nochmal.'); }
 }
 function scheduleRefresh() { clearTimeout(refreshTimer); refreshTimer = setTimeout(() => refresh(false), 250); }
@@ -556,6 +580,71 @@ function qIconSVG(key) {
 }
 let pickedIcon = '';
 
+
+/* ---------- Stufen und Punkte ----------
+   Punkte = Summe der Belohnungen aller erledigten Quests (Credits ausgeben mindert sie nicht).
+   Paar-Modus: Punkte beider zusammen füllen das gemeinsame Haus. Solo: nur deine eigenen. */
+const LV_XP = [0, 100, 300, 600, 1000, 1600, 2500, 4000];
+const LV_DUO = ['Funke', 'Erstes Date', 'Verliebt', 'Zusammen unterwegs', 'Eingespieltes Team', 'Traumpaar', 'Seelenverwandte', 'Liebes-Legende'];
+const LV_SOLO = ['Frisch gestartet', 'Ordnungs-Lehrling', 'Alltags-Profi', 'Organisations-Talent', 'Haushalts-Boss', 'Power-Haushalt', 'Alltags-Legende', 'Meister des Alltags'];
+const LV_HOUSE = ['Lagerfeuer', 'Zelt', 'Hütte', 'Häuschen', 'Haus mit Garten', 'Traumhaus', 'Villa', 'Schloss'];
+const doneSum = f => S.quests.filter(q => q.status === 'done' && f(q)).reduce((a, q) => a + q.reward, 0);
+const xpMe = () => doneSum(q => q.to_user === S.me.id);
+const xpOther = () => S.partner ? doneSum(q => q.to_user === S.partner.id) : 0;
+const levelOf = xp => LV_XP.reduce((l, t, i) => xp >= t ? i + 1 : l, 1);
+const gameXP = () => soloOn() ? xpMe() : doneSum(() => true);
+const gameNames = () => soloOn() ? LV_SOLO : LV_DUO;
+function gameInfo() {
+  const xp = gameXP(), lv = levelOf(xp), cur = LV_XP[lv - 1], nxt = LV_XP[lv];
+  return {xp, lv, cur, nxt, pct: nxt ? Math.round((xp - cur) / (nxt - cur) * 100) : 100, name:gameNames()[lv - 1]};
+}
+function houseSVG(lv, solo) {
+  const wall = '#f3e9dc', roof = '#ff5fa2', glass = '#5ff5d1', wood = '#6b4a35', gold = '#ffd166';
+  const flag = solo
+    ? `<path d="M0 0l3.2 6.6 7.2 1-5.2 5 1.2 7.2L0 16.400l-6.400 3.400 1.200-7.200-5.200-5 7.200-1z" transform="translate(172 38) scale(.9)" fill="${gold}"/>`
+    : `<path d="M172 40c-4-6-13-2-9 5 2 3 9 8 9 8s7-5 9-8c4-7-5-11-9-5z" fill="${roof}"/>`;
+  let g = `<defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#14163a"/><stop offset="1" stop-color="#3a3f87"/></linearGradient></defs>
+    <rect width="320" height="200" rx="14" fill="url(#sky)"/>
+    <g fill="#fff" opacity=".8"><circle cx="40" cy="26" r="1.4"/><circle cx="96" cy="14" r="1"/><circle cx="250" cy="22" r="1.4"/><circle cx="290" cy="48" r="1"/><circle cx="210" cy="12" r="1"/></g>
+    <circle cx="270" cy="32" r="12" fill="#fdf3c8"/><circle cx="276" cy="29" r="11" fill="#20245a"/>
+    <path d="M0 150Q80 138 160 148T320 146V200H0z" fill="#1c4a47"/><rect y="156" width="320" height="44" fill="#173b3c"/>`;
+  if (lv <= 4) g += `<g transform="translate(262 150)"><path d="M-10 0l20-4M-10-4l20 4" stroke="${wood}" stroke-width="4" stroke-linecap="round"/><path d="M0-6c-7-6-3-14 0-20 3 6 7 12 0 20z" fill="${gold}"/><path d="M0-6c-3-3-1-8 0-11 2 3 3 7 0 11z" fill="#ff7b4a"/></g>`;
+  if (lv === 2) g += `<path d="M105 150L160 92 215 150z" fill="${roof}"/><path d="M160 92L148 150h24z" fill="#9c2f63"/><path d="M160 92v58" stroke="#fff" stroke-opacity=".3"/>`;
+  if (lv === 3) g += `<rect x="115" y="115" width="90" height="35" fill="${wood}"/><path d="M105 117L160 82 215 117z" fill="#4a3226"/><rect x="150" y="125" width="20" height="25" fill="#2f1f17"/><rect x="124" y="124" width="16" height="14" fill="${glass}"/><rect x="180" y="124" width="16" height="14" fill="${glass}"/>`;
+  if (lv >= 4) g += `<rect x="190" y="62" width="14" height="30" fill="#8a8fb8"/><rect x="105" y="100" width="110" height="50" fill="${wall}"/><path d="M95 102L160 56 225 102z" fill="${roof}"/><rect x="150" y="120" width="20" height="30" fill="${wood}"/><circle cx="165" cy="136" r="1.6" fill="${gold}"/><rect x="118" y="110" width="22" height="20" fill="${glass}"/><rect x="180" y="110" width="22" height="20" fill="${glass}"/><path d="M118 120h22M129 110v20M180 120h22M191 110v20" stroke="${wall}" stroke-width="1.5"/>`;
+  if (lv >= 5) g += `<g stroke="${wall}" stroke-width="3" stroke-linecap="round"><path d="M20 146h70M230 146h30"/></g><g fill="${wall}"><rect x="24" y="138" width="3" height="12"/><rect x="48" y="138" width="3" height="12"/><rect x="72" y="138" width="3" height="12"/><rect x="236" y="138" width="3" height="12"/></g><rect x="52" y="116" width="6" height="34" fill="${wood}"/><circle cx="55" cy="106" r="19" fill="#2e8b57"/><circle cx="48" cy="112" r="11" fill="#37a066"/><g><circle cx="120" cy="153" r="3" fill="${roof}"/><circle cx="136" cy="155" r="3" fill="${gold}"/><circle cx="184" cy="154" r="3" fill="${roof}"/><circle cx="200" cy="152" r="3" fill="${gold}"/></g>`;
+  if (lv >= 6) g += `<rect x="218" y="118" width="48" height="32" fill="${wall}"/><rect x="214" y="112" width="56" height="8" fill="${roof}"/><rect x="226" y="126" width="32" height="24" fill="#c7bdb0"/><path d="M226 134h32M226 142h32" stroke="#a89d90"/><path d="M160 56V30" stroke="#fff" stroke-width="2"/>${flag}`;
+  if (lv >= 7) g += `<ellipse cx="160" cy="178" rx="48" ry="11" fill="${glass}" opacity=".85"/><ellipse cx="160" cy="178" rx="48" ry="11" fill="none" stroke="#fff" stroke-opacity=".6"/><g fill="${gold}"><circle cx="100" cy="146" r="3"/><circle cx="218" cy="146" r="3"/><circle cx="30" cy="132" r="2"/><circle cx="296" cy="128" r="2"/></g><g fill="${gold}" opacity=".9"><path d="M92 40l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/><path d="M236 58l1.500 4 4 1.500-4 1.500-1.500 4-1.500-4-4-1.500 4-1.500z"/></g>`;
+  if (lv >= 8) g += `<rect x="12" y="76" width="26" height="74" fill="${wall}"/><path d="M6 78L25 46 44 78z" fill="${roof}"/><rect x="21" y="92" width="8" height="12" fill="${glass}"/><rect x="274" y="76" width="26" height="74" fill="${wall}"/><path d="M268 78L287 46 306 78z" fill="${roof}"/><rect x="283" y="92" width="8" height="12" fill="${glass}"/><path d="M25 46V34M287 46V34" stroke="#fff" stroke-width="1.5"/><path d="M25 34l12 4-12 4z M287 34l12 4-12 4z" fill="${gold}"/>`;
+  return `<svg viewBox="0 0 320 200" role="img" aria-label="${LV_HOUSE[lv - 1]}" class="house">${g}</svg>`;
+}
+function profileHTML() {
+  const solo = soloOn(), g = gameInfo(), names = gameNames();
+  const next = g.nxt ? `Noch ${g.nxt - g.xp} Punkte bis Stufe ${g.lv + 1}: ${esc(names[g.lv])}` : 'Höchste Stufe erreicht. Du bist eine Legende.';
+  const people = solo || !S.partner ? '' : `<div class="split"><div><b>${esc(S.me.name)}</b><span>${xpMe()} Punkte</span></div><div><b>${esc(S.partner.name)}</b><span>${xpOther()} Punkte</span></div></div>`;
+  const done = S.quests.filter(q => q.status === 'done' && (solo ? q.to_user === S.me.id : true)).length;
+  return `<div class="hero"><span class="mode-tag">${solo ? 'Solo' : 'Paar'}</span>${houseSVG(g.lv, solo)}</div>
+    <h2>Stufe ${g.lv} · ${esc(g.name)}</h2>
+    <div class="bar" role="progressbar" aria-valuenow="${g.pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${g.pct}%"></i></div>
+    <p class="bar-l"><span>${g.xp} Punkte</span><span>${g.nxt ? g.nxt + ' Punkte' : 'Max'}</span></p>
+    <p>${next}</p>
+    ${people}
+    <p>${done} Quests erledigt. Jede erledigte Quest bringt so viele Punkte, wie ihre Belohnung in Credits wert ist.</p>
+    <div class="road">${LV_XP.map((t, i) => `<div class="step ${g.lv > i + 1 ? 'done' : g.lv === i + 1 ? 'now' : ''}"><span class="n">${i + 1}</span><span class="t"><b>${esc(names[i])}</b><small>${LV_HOUSE[i]} · ab ${t} Punkte</small></span></div>`).join('')}</div>
+    <button type="button" class="btn block" data-a="close-sheet">Schließen</button>`;
+}
+function currentLevel() { return gameInfo().lv; }
+function checkLevelUp(silent) {
+  const key = 'sq-lvl-' + S.me.id + (soloOn() ? 's' : 'd'), cur = currentLevel();
+  let prev = NaN;
+  try { prev = parseInt(localStorage.getItem(key), 10); localStorage.setItem(key, String(cur)); } catch (e) {}
+  if (!silent && prev && cur > prev) {
+    const g = gameInfo();
+    openSheet(`<div class="hero pop">${houseSVG(g.lv, soloOn())}</div><h2>Stufe ${g.lv} geschafft!</h2><p style="text-align:center;color:var(--mint);font-weight:700;font-size:18px">${esc(g.name)}</p>
+      <p style="text-align:center">${soloOn() ? 'Dein Alltag läuft. Weiter so.' : 'Ihr habt euch ein Stück weiter zusammen hochgespielt.'}</p><button type="button" class="btn primary block" data-a="close-sheet">Weiter</button>`);
+  }
+}
+
 /* ---------- Quest card ---------- */
 function questHTML(q, inMap) {
   const giver = U(q.from_user), taker = U(q.to_user);
@@ -607,7 +696,7 @@ function hideCard() { openCardId = null; openCluster = null; $('#questCard').cla
 /* ---------- Views ---------- */
 function renderTop() {
   const m = S.me;
-  $('#chip').innerHTML = `<span class="avatar">${esc(initial(m.name))}</span><span class="who"><b>${esc(m.name)}</b><small>${credits(m.id)} Credits</small></span>`;
+  $('#chip').innerHTML = `<span class="avatar">${esc(initial(m.name))}</span><span class="who"><b>${esc(m.name)}</b><small>${credits(m.id)} Credits · Stufe ${currentLevel()}</small></span>`;
 }
 function renderQuests() {
   const mine = S.quests.filter(q => q.to_user === S.me.id && q.status !== 'done');
@@ -741,6 +830,7 @@ function resizeImage(file, cb) {
 
 const actions = {
   tab: el => setView(el.dataset.v),
+  profile: () => openSheet(profileHTML()),
   'self-done': el => run(async () => {
     const q = S.quests.find(x => x.id === el.dataset.id); if (!q) return;
     await db(sb.from('quests').update({status:'done', done_at:new Date().toISOString()}).eq('id', q.id));
@@ -854,7 +944,7 @@ document.addEventListener('click', e => {
   if (el && actions[el.dataset.a]) { e.preventDefault(); actions[el.dataset.a](el); }
   else if (e.target.id === 'backdrop') closeSheet();
 });
-$('#chip').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); actions.settings(); } });
+$('#chip').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); actions.profile(); } });
 
 document.addEventListener('change', e => {
   if (e.target.id === 'proof' && e.target.files[0]) {
@@ -968,7 +1058,7 @@ async function enter() {
   if (!ok) return showAuth('couple');
   $('#auth').classList.remove('show');
   attentionSeen = new Set(attentionKeys().keys());
-  renderAll(); subscribe();
+  renderAll(); checkLevelUp(true); subscribe();
   const open = S.quests.filter(q => q.status !== 'done');
   if (open.length) map.fitBounds(L.latLngBounds(open.map(q => [q.lat, q.lng])).pad(.4), {maxZoom:16});
   getPosition(8000).then(ok => { if (ok) { if (!open.length) map.setView(userPos, 15); renderAll(); } });
