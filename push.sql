@@ -51,3 +51,12 @@ end $$;
 drop trigger if exists activity_push on public.activity;
 create trigger activity_push after insert on public.activity
   for each row execute function public.notify_push();
+
+-- 6) Anzeige in der App: Hat mein Partner Benachrichtigungen eingeschaltet?
+create or replace function public.partner_push_count() returns int
+language sql stable security definer set search_path = public as $$
+  select count(*)::int from public.push_subs ps
+  join public.members m on m.user_id = ps.user_id
+  where m.couple_id = public.my_couple() and ps.user_id <> auth.uid()
+$$;
+grant execute on function public.partner_push_count() to authenticated;

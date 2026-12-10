@@ -1523,7 +1523,16 @@ async function renderPushBox() {
       ? 'An. Du bekommst Bescheid, wenn dein Partner etwas tut.<div class="chips" style="margin-top:8px"><button type="button" data-a="push-test">Test senden</button><button type="button" data-a="push-off">Ausschalten</button></div>'
       : 'Aus. Du bekommst Bescheid, wenn eine neue Quest kommt oder etwas erledigt wird.<div class="chips" style="margin-top:8px"><button type="button" class="on" data-a="push-on">Einschalten</button></div>';
   }
-  const b = $('#pushBox'); if (b) b.innerHTML = `<span style="font-weight:600;font-size:14px;color:var(--muted)">Benachrichtigungen</span><p>${html}</p>`;
+  let partnerLine = '';
+  if (S.partner) {
+    try {
+      const {data, error} = await sb.rpc('partner_push_count');
+      if (!error && typeof data === 'number') partnerLine = data > 0
+        ? `<br>${esc(S.partner.name)} hat Benachrichtigungen an und bekommt deine Quests aufs Handy.`
+        : `<br><b style="color:var(--pink)">${esc(S.partner.name)} hat Benachrichtigungen noch nicht eingeschaltet.</b> Erst dann bekommt ${esc(S.partner.name)} welche. Das geht in den eigenen Einstellungen, in der App vom Home-Bildschirm.`;
+    } catch (e) {}
+  }
+  const b = $('#pushBox'); if (b) b.innerHTML = `<span style="font-weight:600;font-size:14px;color:var(--muted)">Benachrichtigungen</span><p>${html}${partnerLine}</p>`;
 }
 Object.assign(actions, {
   'push-on': () => run(async () => { await enablePush(); toast('Benachrichtigungen an'); await renderPushBox(); }).then(renderPushBox),
@@ -1539,7 +1548,7 @@ Object.assign(actions, {
 /* ---------- Automatische Updates ----------
    version.json liegt neben index.html und wird bei jeder Veröffentlichung geändert.
    Weicht sie von APP_VERSION ab, lädt die App sich neu (sofort, wenn kein Fenster offen ist). */
-const APP_VERSION = '2026-12-10-4';
+const APP_VERSION = '2026-12-10-5';
 let updating = false;
 async function checkUpdate() {
   if (updating) return;
