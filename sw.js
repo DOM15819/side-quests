@@ -7,7 +7,7 @@ self.addEventListener('push', e => {
   try { d = e.data ? e.data.json() : {}; } catch (_) { d = {body: e.data ? e.data.text() : ''}; }
   e.waitUntil(self.registration.showNotification(d.title || 'Side Quests', {
     body: d.body || '',
-    icon: 'icon-v2-180.png',
+    icon: 'icon-v3-180.png',
     tag: d.tag || undefined,
     data: {url: d.url || './'}
   }));
