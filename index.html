@@ -875,19 +875,20 @@ const actions = {
   mode: el => { soloPref = el.dataset.v === 'solo'; try { localStorage.setItem('sq-solo', soloPref ? '1' : '0'); } catch (e) {} closeSheet(); hideCard(); renderAll(); toast(soloPref ? 'Solo-Modus an' : 'Modus mit Partner'); },
   layers: () => $('#layerMenu').classList.toggle('show'),
   base: el => { setBase(el.dataset.v); $('#layerMenu').classList.remove('show'); },
-  settings: () => openSheet(`<h2>Einstellungen</h2>
+  settings: () => { openSheet(`<h2>Einstellungen</h2>
     <form id="f-settings" style="display:flex;flex-direction:column;gap:14px">
       <label>Dein Name<input type="text" id="n1" maxlength="20" value="${esc(S.me.name)}" required></label>
       <div style="display:flex;flex-direction:column;gap:8px"><span style="font-weight:600;font-size:14px;color:var(--muted)">Modus</span>
         <div class="chips"><button type="button" data-a="mode" data-v="duo" class="${soloOn() ? '' : 'on'}" ${S.partner ? '' : 'disabled'}>Mit Partner</button><button type="button" data-a="mode" data-v="solo" class="${soloOn() ? 'on' : ''}">Solo</button></div>
         <p>${S.partner ? 'Im Solo-Modus gibst du dir Quests und Belohnungen selbst.' : 'Ohne Partner läuft die App im Solo-Modus. Quests und Belohnungen gehen an dich selbst.'}</p></div>
+      <div id="pushBox" style="display:flex;flex-direction:column;gap:4px"></div>
       ${placesHTML()}
       ${inviteHTML()}
       <button type="submit" class="btn primary">Speichern</button>
       <button type="button" class="btn ghost danger" data-a="logout">Abmelden</button>
       <button type="button" class="btn ghost" data-a="close-sheet">Schließen</button>
-    </form>`),
-  logout: () => run(async () => { closeSheet(); await sb.auth.signOut(); location.reload(); }),
+    </form>`); renderPushBox(); },
+  logout: () => run(async () => { closeSheet(); await disablePush().catch(() => {}); await sb.auth.signOut(); location.reload(); }),
   new: startPlacing,
   'cancel-place': stopPlacing,
   'close-sheet': closeSheet,
@@ -1093,7 +1094,7 @@ async function enter() {
   if (!ok) return showAuth('couple');
   $('#auth').classList.remove('show');
   attentionSeen = new Set(attentionKeys().keys());
-  renderAll(); checkLevelUp(true); subscribe();
+  renderAll(); checkLevelUp(true); subscribe(); syncPush();
   const open = S.quests.filter(q => q.status !== 'done');
   if (open.length) map.fitBounds(L.latLngBounds(open.map(q => [q.lat, q.lng])).pad(.4), {maxZoom:16});
   getPosition(8000).then(ok => { if (ok) { if (!open.length) map.setView(userPos, 15); renderAll(); } });
@@ -1364,10 +1365,80 @@ function syncInset() {
 window.addEventListener('resize', syncInset);
 window.addEventListener('orientationchange', () => setTimeout(syncInset, 300));
 
+/* ---------- Push-Benachrichtigungen ----------
+   sw.js empfängt, die Supabase-Funktion „push“ sendet (siehe push.sql und push-function.ts). */
+const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const isStandalone = () => window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+const pushSupported = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const pushURL = () => CFG.url.replace(/\/$/, '') + '/functions/v1/push';
+let swReg = null;
+function registerSW() {
+  if (!('serviceWorker' in navigator)) return;
+  navigator.serviceWorker.register('sw.js').then(r => { swReg = r; }).catch(e => console.warn('SW', e));
+}
+async function currentPushSub() {
+  if (!pushSupported()) return null;
+  try { const reg = swReg || await navigator.serviceWorker.getRegistration(); return reg ? await reg.pushManager.getSubscription() : null; } catch (e) { return null; }
+}
+const b64ToBytes = b => { const p = '='.repeat((4 - b.length % 4) % 4), r = atob((b + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...r].map(c => c.charCodeAt(0))); };
+async function savePushSub(sub) {
+  const row = {user_id:S.me.id, endpoint:sub.endpoint, sub:sub.toJSON()};
+  const {error} = await sb.from('push_subs').upsert(row, {onConflict:'endpoint'});
+  if (error) throw error;
+}
+async function enablePush() {
+  if (!pushSupported()) throw new Error('Dieser Browser kann keine Benachrichtigungen.');
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') throw new Error('Benachrichtigungen sind nicht erlaubt.');
+  const reg = swReg || await navigator.serviceWorker.ready;
+  let r;
+  try { r = await fetch(pushURL(), {headers:{apikey:CFG.key}}); } catch (e) { throw new Error('Push-Server nicht erreichbar.'); }
+  if (!r.ok) throw new Error('Push ist noch nicht eingerichtet (Funktion fehlt).');
+  const {key} = await r.json();
+  const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:b64ToBytes(key)});
+  await savePushSub(sub);
+}
+async function disablePush() {
+  const sub = await currentPushSub();
+  if (sub) { try { await sb.from('push_subs').delete().eq('endpoint', sub.endpoint); } catch (e) {} await sub.unsubscribe().catch(() => {}); }
+}
+async function syncPush() {   // beim Start: Abo beim Server aktuell halten (Adresse kann sich ändern)
+  if (!pushSupported() || Notification.permission !== 'granted') return;
+  const sub = await currentPushSub();
+  if (sub) savePushSub(sub).catch(() => {});
+}
+async function renderPushBox() {
+  const box = $('#pushBox'); if (!box) return;
+  let html;
+  if (!pushSupported()) {
+    html = isIOS && !isStandalone()
+      ? 'Auf dem iPhone geht das nur aus der App vom Home-Bildschirm: Tippe in Safari auf Teilen, dann „Zum Home-Bildschirm", und öffne die App von dort.'
+      : 'Dieser Browser kann keine Benachrichtigungen empfangen.';
+  } else if (Notification.permission === 'denied') {
+    html = 'Benachrichtigungen sind blockiert. Erlaube sie in den iPhone-Einstellungen unter Mitteilungen, Side Quests.';
+  } else {
+    const sub = await currentPushSub();
+    html = sub && Notification.permission === 'granted'
+      ? 'An. Du bekommst Bescheid, wenn dein Partner etwas tut.<div class="chips" style="margin-top:8px"><button type="button" data-a="push-test">Test senden</button><button type="button" data-a="push-off">Ausschalten</button></div>'
+      : 'Aus. Du bekommst Bescheid, wenn eine neue Quest kommt oder etwas erledigt wird.<div class="chips" style="margin-top:8px"><button type="button" class="on" data-a="push-on">Einschalten</button></div>';
+  }
+  const b = $('#pushBox'); if (b) b.innerHTML = `<span style="font-weight:600;font-size:14px;color:var(--muted)">Benachrichtigungen</span><p>${html}</p>`;
+}
+Object.assign(actions, {
+  'push-on': () => run(async () => { await enablePush(); toast('Benachrichtigungen an'); await renderPushBox(); }).then(renderPushBox),
+  'push-off': () => run(async () => { await disablePush(); toast('Benachrichtigungen aus'); }).then(renderPushBox),
+  'push-test': () => run(async () => {
+    const {data:{session}} = await sb.auth.getSession();
+    const r = await fetch(pushURL(), {method:'POST', headers:{'Content-Type':'application/json', apikey:CFG.key, Authorization:'Bearer ' + (session && session.access_token)}, body:JSON.stringify({test:true})});
+    if (!r.ok) throw new Error('Test fehlgeschlagen (' + r.status + ').');
+    toast('Test gesendet. Gleich sollte es klingeln.');
+  }),
+});
+
 /* ---------- Automatische Updates ----------
    version.json liegt neben index.html und wird bei jeder Veröffentlichung geändert.
    Weicht sie von APP_VERSION ab, lädt die App sich neu (sofort, wenn kein Fenster offen ist). */
-const APP_VERSION = '2026-12-10-1';
+const APP_VERSION = '2026-12-10-2';
 let updating = false;
 async function checkUpdate() {
   if (updating) return;
@@ -1399,6 +1470,7 @@ setBase(baseKey);
 syncInset();
 setView('map');
 renderNav();
+registerSW();
 checkUpdate();
 (async () => {
   const {data:{session}} = await sb.auth.getSession();
