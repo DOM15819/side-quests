@@ -377,20 +377,23 @@ let soloPref = false;
 try { soloPref = localStorage.getItem('sq-solo') === '1'; } catch (e) {}
 const soloOn = () => !S.partner || soloPref;
 const credits = id => S.quests.filter(q => q.status === 'done' && q.to_user === id).reduce((a, q) => a + q.reward, 0)
-                    - S.wallet.filter(w => w.buyer === id).reduce((a, w) => a + w.cost, 0);
+                    - S.wallet.filter(w => w.buyer === id).reduce((a, w) => a + w.cost, 0)
+                    + (S.gifts || []).filter(g => g.to_user === id).reduce((a, g) => a + g.amount, 0)
+                    - (S.gifts || []).filter(g => g.from_user === id).reduce((a, g) => a + g.amount, 0);
 const safeImg = s => (typeof s === 'string' && s.startsWith('data:image/')) ? s : '';
 async function db(p) { const r = await p; if (r.error) throw r.error; return r.data; }
 async function logAct(text) { await db(sb.from('activity').insert({couple_id:S.couple, text})); }
 
 async function fetchAll() {
-  const [members, quests, offers, wallet, log, couple, placesRes] = await Promise.all([
+  const [members, quests, offers, wallet, log, couple, placesRes, giftsRes] = await Promise.all([
     db(sb.from('members').select('user_id,name,couple_id')),
     db(sb.from('quests').select('*').order('created_at', {ascending:false})),
     db(sb.from('offers').select('*').order('created_at', {ascending:true})),
     db(sb.from('wallet').select('*').order('bought_at', {ascending:false})),
     db(sb.from('activity').select('*').order('created_at', {ascending:false}).limit(40)),
     db(sb.from('couples').select('id,code').limit(1)),
-    sb.from('places').select('*').order('created_at', {ascending:true})
+    sb.from('places').select('*').order('created_at', {ascending:true}),
+    sb.from('gifts').select('*').order('created_at', {ascending:false})
   ]);
   const uidNow = (await sb.auth.getUser()).data.user.id;
   const mine = members.find(m => m.user_id === uidNow);
@@ -398,7 +401,8 @@ async function fetchAll() {
   const p = members.find(m => m.user_id !== uidNow);
   S = {me:{id:uidNow, name:mine.name}, partner:p ? {id:p.user_id, name:p.name} : null,
        couple:mine.couple_id, code:(couple[0] || {}).code || '', quests, offers, wallet, log,
-       places:placesRes.error ? [] : placesRes.data, placesOk:!placesRes.error};
+       places:placesRes.error ? [] : placesRes.data, placesOk:!placesRes.error,
+       gifts:giftsRes.error ? [] : giftsRes.data, giftsOk:!giftsRes.error};
   return true;
 }
 function attentionKeys() {
@@ -407,6 +411,7 @@ function attentionKeys() {
     if (q.to_user === S.me.id && q.from_user !== q.to_user && q.status === 'open') k.set('q' + q.id, `Neue Quest von ${U(q.from_user).name}: ${q.title}`);
     if (q.from_user === S.me.id && q.status === 'pending') k.set('p' + q.id, `${U(q.to_user).name} meldet „${q.title}“ als erledigt`);
   });
+  (S.gifts || []).forEach(g => { if (g.to_user === S.me.id) k.set('g' + g.id, `${U(g.from_user).name} schenkt dir ${g.amount} Credits${g.note ? ': ' + g.note : ''}`); });
   S.wallet.forEach(w => { if (w.owner === S.me.id && w.redeemed_at && !w.delivered_at) k.set('w' + w.id, `${U(w.buyer).name} hat „${w.title}“ eingelöst`); });
   return k;
 }
@@ -775,6 +780,7 @@ function renderShop() {
   const bal = credits(S.me.id);
   $('#view-shop').innerHTML = `<div class="inner">
     <h1>Shop</h1>
+    ${S.partner ? `<div class="offer"><div class="body"><h3>Credits schenken</h3><p>Danke sagen, ohne extra Quest. Dein Guthaben: ${bal} Credits.</p></div><button class="btn primary" data-a="new-gift">Schenken</button></div>` : ''}
     ${toDeliver.length ? `<h2>Jetzt liefern</h2>${toDeliver.map(c => `<div class="coupon"><div class="body"><h3>${esc(c.title)}</h3><p>${esc(U(c.buyer).name)} hat eingelöst, ${fmtTime(c.redeemed_at)}</p></div><button class="btn mint" data-a="deliver" data-id="${c.id}">Erledigt</button></div>`).join('')}` : ''}
     ${S.partner ? `<h2>Angebote von ${esc(o.name)}</h2>` : ''}
     ${!S.partner ? '' : theirOffers.length ? theirOffers.map(x => `<div class="offer"><div class="body"><h3>${esc(x.title)}</h3>${x.descr ? `<p>${esc(x.descr)}</p>` : ''}</div><div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end"><span class="price">${x.cost}</span><button class="btn primary" data-a="buy" data-id="${x.id}" ${bal < x.cost ? 'disabled' : ''}>Kaufen</button></div></div>`).join('') : `<p class="empty">${esc(o.name)} hat noch nichts im Angebot.</p>`}
@@ -986,6 +992,21 @@ const actions = {
     await refresh(); toast('Erledigt');
   }),
   'del-offer': el => run(async () => { await db(sb.from('offers').delete().eq('id', el.dataset.id)); await refresh(); }),
+  'new-gift': () => {
+    if (!S.partner) return;
+    const bal = credits(S.me.id), n = esc(S.partner.name);
+    if (!S.giftsOk) return toast('Geschenke sind noch nicht eingerichtet. Das SQL fehlt noch.');
+    if (bal < 1) return openSheet(`<h2>Credits schenken</h2><p>Du hast gerade keine Credits zum Verschenken. Erledige erst ein paar Quests, dann kannst du ${n} etwas zukommen lassen.</p><button type="button" class="btn ghost block" data-a="close-sheet">Schließen</button>`);
+    openSheet(`<h2>Credits an ${n} schenken</h2>${sheetTip('gform', `Sag Danke, ohne dafür eine Quest anzulegen. Die Credits gehen von deinem Guthaben an ${n}. Für die Stufe zählen sie nicht, die kommt nur von erledigten Quests.`)}
+      <form id="f-gift" style="display:flex;flex-direction:column;gap:14px">
+        <p>Dein Guthaben: <b style="color:var(--mint)">${bal} Credits</b></p>
+        <div class="chips">${[10, 25, 50, 100].filter(v => v <= bal).map(v => `<button type="button" data-a="gift-amt" data-v="${v}">${v}</button>`).join('')}</div>
+        <label>Betrag in Credits<input type="number" id="ga" min="1" max="${Math.min(1000, bal)}" step="1" value="${Math.min(25, bal)}" inputmode="numeric" required></label>
+        <label>Wofür? (optional)<input type="text" id="gn" maxlength="80" placeholder="Danke fürs Kochen" autocomplete="off"></label>
+        <div class="row2"><button type="button" class="btn ghost" data-a="close-sheet">Abbrechen</button><button type="submit" class="btn primary">Schenken</button></div>
+      </form>`);
+  },
+  'gift-amt': el => { $('#ga').value = el.dataset.v; document.querySelectorAll('[data-a=gift-amt]').forEach(b => b.classList.toggle('on', b === el)); },
   'new-offer': () => openSheet(`<h2>${soloOn() ? 'Neue Belohnung' : 'Neues Angebot'}</h2>${sheetTip('oform', soloOn() ? 'Lege etwas fest, das du dir mit deinen Credits gönnst, zum Beispiel „Eis essen gehen“.' : 'Biete etwas an, das dein Partner mit Credits kaufen kann, zum Beispiel eine Massage. Wenn er es einlöst, bekommst du eine Meldung.')}
     <form id="f-offer" style="display:flex;flex-direction:column;gap:14px">
       <label>Titel<input type="text" id="ot" maxlength="60" placeholder="${soloOn() ? 'Eis essen gehen' : 'Massage (30 Min)'}" required autocomplete="off"></label>
@@ -1083,6 +1104,18 @@ function showAuth(step, msg) {
 }
 actions['auth-switch'] = el => showAuth(el.dataset.v);
 
+document.addEventListener('submit', e => {
+  if (e.target.id !== 'f-gift') return;
+  run(async () => {
+    const amt = parseInt($('#ga').value, 10), note = $('#gn').value.trim();
+    if (!S.partner || !(amt >= 1)) return;
+    if (amt > credits(S.me.id)) return toast('Nicht genug Credits');
+    try { await db(sb.rpc('send_gift', {p_to:S.partner.id, p_amount:amt, p_note:note || null})); }
+    catch (er) { throw /send_gift|schema cache/i.test(er.message || '') ? new Error('Geschenke sind noch nicht eingerichtet. Das SQL fehlt noch.') : er; }
+    await logAct(`${S.me.name} schenkt ${S.partner.name} ${amt} Credits${note ? `: „${note}“` : ''}.`).catch(() => {});
+    closeSheet(); await refresh(); toast(`${amt} Credits an ${S.partner.name} geschickt`);
+  });
+});
 document.addEventListener('submit', async e => {
   const id = e.target.id, err = m => { const x = $('#aerr'); if (x) x.textContent = m; };
   try {
@@ -1402,7 +1435,7 @@ const TIPS = {
   layers: {target:'#layerBtn', title:'Kartenstil', text:'Wechsle zwischen Nacht, Hell und Satellit. Der Knopf darunter zeigt, wo du gerade bist.'},
   chip:   {target:'#chip', title:'Dein Profil', text:'Tippe auf deinen Namen: Dort siehst du deine Stufe, das wachsende Haus und die Punkte. Das Symbol rechts öffnet die Einstellungen.'},
   quests: {target:null, title:'Quests', text:() => soloOn() ? 'Hier stehen deine Quests. Tippe auf „Erledigt“, wenn du eine geschafft hast, und die Credits sind sofort da.' : 'Oben stehen Quests für dich, darunter die, die du gestellt hast. Meldest du eine als erledigt (optional mit Foto), bestätigt der andere, und du bekommst die Credits.'},
-  shop:   {target:null, title:'Shop', text:() => soloOn() ? 'Hier legst du Belohnungen an und kaufst sie dir mit deinen Credits. Gekaufte findest du unter „Meine Coupons“ und löst sie dort ein.' : 'Kaufe Angebote deines Partners mit Credits und löse sie unter „Meine Coupons“ ein. Eigene Angebote legst du unten an, zum Beispiel eine Massage.'}
+  shop:   {target:null, title:'Shop', text:() => soloOn() ? 'Hier legst du Belohnungen an und kaufst sie dir mit deinen Credits. Gekaufte findest du unter „Meine Coupons“ und löst sie dort ein.' : 'Oben kannst du Credits verschenken, als Dankeschön ohne Quest. Darunter kaufst du Angebote deines Partners und löst sie unter „Meine Coupons“ ein. Eigene Angebote legst du unten an, zum Beispiel eine Massage.'}
 };
 let tipQueue = [], tipCur = null, tipTries = 0;
 const tipBlocked = () => $('#backdrop').classList.contains('show') || $('#auth').classList.contains('show') || (typeof placing !== 'undefined' && placing);
@@ -1444,6 +1477,7 @@ const tourPages = () => {
     {t:'Quests anlegen', x: `Such oben einen Ort, zum Beispiel REWE, oder tippe auf „+ Quest“ und setz einen Pin auf die Karte. Dann gibst du Titel, Beschreibung und Belohnung ein. ${o ? `Die Quest landet sofort bei ${esc(o)}.` : 'Die Quest ist für dich.'}`},
     {t:'Erledigen und Credits', x: o ? 'Wer eine Quest bekommen hat, meldet sie als erledigt, auf Wunsch mit Foto. Der andere bestätigt, und die Credits werden gutgeschrieben.' : 'Tippe auf „Erledigt“, wenn du die Quest geschafft hast. Die Credits sind sofort da.'},
     {t:'Der Shop', x: o ? `Im Shop kaufst du Angebote von ${esc(o)} mit deinen Credits, zum Beispiel eine Massage. Eigene Angebote legst du selbst an.` : 'Im Shop legst du Belohnungen an, etwa „Eis essen gehen“, und kaufst sie dir mit deinen Credits.'},
+    ...(o ? [{t:'Credits verschenken', x:`Hat ${esc(o)} etwas Nettes getan, ohne dass es eine Quest war? Schick ein paar Credits als Dankeschön. Du findest „Credits schenken“ ganz oben im Shop.`}] : []),
     {t:'Stufen und Haus', x: 'Jede erledigte Quest bringt Punkte. Mit jeder Stufe wächst euer Haus, vom Mini-Zelt bis zur Strandvilla. Tippe oben auf deinen Namen, um es zu sehen.', house:true},
     {t:'Noch zwei Tipps', x: `Leg die App über Teilen auf den Home-Bildschirm und schalte in den Einstellungen die Benachrichtigungen ein, dann klingelt es bei neuen Quests.${S.partner ? '' : ' Wer mitspielen will, nutzt deinen Einladungscode aus den Einstellungen.'}`}
   ];
@@ -1548,7 +1582,7 @@ Object.assign(actions, {
 /* ---------- Automatische Updates ----------
    version.json liegt neben index.html und wird bei jeder Veröffentlichung geändert.
    Weicht sie von APP_VERSION ab, lädt die App sich neu (sofort, wenn kein Fenster offen ist). */
-const APP_VERSION = '2026-12-10-5';
+const APP_VERSION = '2026-12-10-6';
 let updating = false;
 async function checkUpdate() {
   if (updating) return;

@@ -154,3 +154,5 @@ create policy places_insert on public.places for insert to authenticated with ch
 create policy places_delete on public.places for delete to authenticated using (couple_id = public.my_couple());
 grant select, insert, delete on public.places to authenticated;
 alter publication supabase_realtime add table public.places;
+
+-- Credits verschenken: siehe gifts.sql
