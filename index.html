@@ -259,6 +259,8 @@ textarea{min-height:84px;resize:vertical}
 #toast{position:fixed;z-index:3000;left:50%;top:calc(66px + env(safe-area-inset-top));transform:translate(-50%,-20px);opacity:0;pointer-events:none;
   background:var(--mint);color:#052a22;font-weight:700;border-radius:999px;padding:10px 18px;transition:.25s;max-width:90%;text-align:center}
 #toast.show{opacity:1;transform:translate(-50%,0)}
+#updBar{position:fixed;z-index:3100;left:50%;top:calc(8px + env(safe-area-inset-top));transform:translateX(-50%);display:none;align-items:center;gap:10px;background:var(--pink);color:#2a0b1b;font-weight:700;border:0;border-radius:999px;padding:10px 18px;font:inherit;font-weight:700;box-shadow:0 6px 24px rgba(0,0,0,.4)}
+#updBar.show{display:flex}
 @media (prefers-reduced-motion:reduce){.pin.for-me{animation:none}#toast{transition:none}}
 @media (max-width:380px){.row2{grid-template-columns:1fr}}
 
@@ -316,6 +318,7 @@ input[type=email],input[type=password]{background:var(--bg);border:1px solid var
   <div id="backdrop"><div id="sheet" role="dialog" aria-modal="true"></div></div>
   <div id="toast" role="status" aria-live="polite"></div>
   <div id="xpPop" role="status" aria-live="polite"></div>
+  <button type="button" id="updBar" data-a="update">Neue Version da. Tippen zum Aktualisieren</button>
   <div id="auth" role="dialog" aria-modal="true" aria-label="Anmelden"></div>
 </div>
 
@@ -1361,6 +1364,33 @@ function syncInset() {
 window.addEventListener('resize', syncInset);
 window.addEventListener('orientationchange', () => setTimeout(syncInset, 300));
 
+/* ---------- Automatische Updates ----------
+   version.json liegt neben index.html und wird bei jeder Veröffentlichung geändert.
+   Weicht sie von APP_VERSION ab, lädt die App sich neu (sofort, wenn kein Fenster offen ist). */
+const APP_VERSION = '2026-12-10-1';
+let updating = false;
+async function checkUpdate() {
+  if (updating) return;
+  try {
+    const r = await fetch('version.json?t=' + Date.now(), {cache:'no-store'});
+    if (!r.ok) return;
+    const v = String((await r.json()).v || '');
+    if (!v || v === APP_VERSION) return;
+    if ($('#backdrop').classList.contains('show')) return $('#updBar').classList.add('show');
+    applyUpdate(v);
+  } catch (e) {}
+}
+function applyUpdate(v) {
+  let last = null; try { last = sessionStorage.getItem('sq-upd'); } catch (e) {}
+  if (last === v) return;                       // schon versucht: keine Endlosschleife
+  try { sessionStorage.setItem('sq-upd', v); } catch (e) {}
+  updating = true;
+  location.replace(location.pathname + '?v=' + encodeURIComponent(v));
+}
+actions.update = () => { updating = false; try { sessionStorage.removeItem('sq-upd'); } catch (e) {} fetch('version.json?t=' + Date.now(), {cache:'no-store'}).then(r => r.json()).then(j => applyUpdate(String(j.v))).catch(() => location.reload()); };
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') checkUpdate(); });
+setInterval(checkUpdate, 10 * 60 * 1000);
+
 /* ---------- Start ---------- */
 $('#gearBtn').innerHTML = ICONS.gear;
 $('#locBtn').innerHTML = ICONS.locate;
@@ -1369,6 +1399,7 @@ setBase(baseKey);
 syncInset();
 setView('map');
 renderNav();
+checkUpdate();
 (async () => {
   const {data:{session}} = await sb.auth.getSession();
   if (session) await enter().catch(() => showAuth('login', 'Keine Verbindung.')); else showAuth('login');
