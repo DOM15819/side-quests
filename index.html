@@ -343,12 +343,22 @@ input[type=email],input[type=password]{background:var(--bg);border:1px solid var
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
 <script src="config.js"></script>
 <script>
+/* ---------- Sprache ----------
+   Deutsch und Englisch. Erkennung über die Browsersprache, Wahl in den Einstellungen (sq-lang).
+   tr('deutsch', 'english') liefert den passenden Text. Alles andere als Deutsch fällt auf Englisch zurück. */
+const LANGS = {de:'Deutsch', en:'English'};
+let LANG = '';
+try { LANG = localStorage.getItem('sq-lang') || ''; } catch (e) {}
+if (!LANGS[LANG]) LANG = ((navigator.language || 'en').slice(0, 2).toLowerCase() === 'de') ? 'de' : 'en';
+const tr = (de, en) => LANG === 'de' ? de : en;
+const LOC = LANG === 'de' ? 'de-DE' : 'en-US';
+
 /* ---------- Helpers ---------- */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const uid = () => Math.random().toString(36).slice(2, 9);
 const initial = n => (n || '?').trim().charAt(0).toUpperCase();
-const fmtTime = t => new Date(t).toLocaleString('de-DE', {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'});
+const fmtTime = t => new Date(t).toLocaleString(LOC, {day:'2-digit', month:'2-digit', hour:'2-digit', minute:'2-digit'});
 
 const ICONS = {
   heart:'<svg class="ic fill" viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.5-9.2C1.2 8.6 3 5.5 6.2 5.5c1.9 0 3.2 1 3.8 2 .6-1 1.9-2 3.8-2 3.2 0 5 3.1 3.7 6.3C19.5 16.4 12 21 12 21z"/></svg>',
@@ -408,11 +418,11 @@ async function fetchAll() {
 function attentionKeys() {
   const k = new Map();
   S.quests.forEach(q => {
-    if (q.to_user === S.me.id && q.from_user !== q.to_user && q.status === 'open') k.set('q' + q.id, `Neue Quest von ${U(q.from_user).name}: ${q.title}`);
-    if (q.from_user === S.me.id && q.status === 'pending') k.set('p' + q.id, `${U(q.to_user).name} meldet „${q.title}“ als erledigt`);
+    if (q.to_user === S.me.id && q.from_user !== q.to_user && q.status === 'open') k.set('q' + q.id, tr(`Neue Quest von ${U(q.from_user).name}: ${q.title}`, `New quest from ${U(q.from_user).name}: ${q.title}`));
+    if (q.from_user === S.me.id && q.status === 'pending') k.set('p' + q.id, tr(`${U(q.to_user).name} meldet „${q.title}“ als erledigt`, `${U(q.to_user).name} reports “${q.title}” as done`));
   });
-  (S.gifts || []).forEach(g => { if (g.to_user === S.me.id) k.set('g' + g.id, `${U(g.from_user).name} schenkt dir ${g.amount} Credits${g.note ? ': ' + g.note : ''}`); });
-  S.wallet.forEach(w => { if (w.owner === S.me.id && w.redeemed_at && !w.delivered_at) k.set('w' + w.id, `${U(w.buyer).name} hat „${w.title}“ eingelöst`); });
+  (S.gifts || []).forEach(g => { if (g.to_user === S.me.id) k.set('g' + g.id, tr(`${U(g.from_user).name} schenkt dir ${g.amount} Credits${g.note ? ': ' + g.note : ''}`, `${U(g.from_user).name} gifts you ${g.amount} credits${g.note ? ': ' + g.note : ''}`)); });
+  S.wallet.forEach(w => { if (w.owner === S.me.id && w.redeemed_at && !w.delivered_at) k.set('w' + w.id, tr(`${U(w.buyer).name} hat „${w.title}“ eingelöst`, `${U(w.buyer).name} redeemed “${w.title}”`)); });
   return k;
 }
 async function refresh(first) {
@@ -427,7 +437,7 @@ async function refresh(first) {
     attentionSeen = new Set(keys.keys());
     renderAll();
     checkLevelUp(!!first);
-  } catch (e) { console.error(e); toast('Keine Verbindung. Ich versuche es gleich nochmal.'); }
+  } catch (e) { console.error(e); toast(tr('Keine Verbindung. Ich versuche es gleich nochmal.', 'No connection. Trying again shortly.')); }
 }
 function scheduleRefresh() { clearTimeout(refreshTimer); refreshTimer = setTimeout(() => refresh(false), 250); }
 function subscribe() {
@@ -436,15 +446,19 @@ function subscribe() {
   setInterval(() => { if (!document.hidden) refresh(false); }, 45000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(false); });
 }
-async function run(fn) { try { await fn(); } catch (e) { console.error(e); toast(e.message ? e.message.slice(0, 80) : 'Das hat nicht geklappt'); } }
+function errText(m) {   // bekannte Fehlertexte der Datenbank in der eigenen Sprache zeigen
+  const map = [[/Nicht genug Credits/i, tr('Nicht genug Credits', 'Not enough credits')], [/Empfänger ungültig/i, tr('Empfänger ungültig', 'Invalid recipient')], [/Betrag ungültig/i, tr('Betrag ungültig', 'Invalid amount')], [/Kein Paar gefunden/i, tr('Kein Paar gefunden', 'No couple found')], [/code not found/i, tr('Code nicht gefunden', 'Code not found')]];
+  const hit = map.find(([re]) => re.test(m)); return hit ? hit[1] : m;
+}
+async function run(fn) { try { await fn(); } catch (e) { console.error(e); toast(e.message ? errText(e.message).slice(0, 80) : tr('Das hat nicht geklappt', 'That did not work')); } }
 
 /* ---------- Map ---------- */
 const map = L.map('map', {zoomControl:false, attributionControl:true}).setView([52.5200, 13.4050], 14);
 map.attributionControl.setPrefix(false);
 let tilesOk = 0, tilesBad = 0;
-const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:'© OpenStreetMap-Mitwirkende'});
+const osm = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {maxZoom:19, attribution:tr('© OpenStreetMap-Mitwirkende', '© OpenStreetMap contributors')});
 const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/';
-const dark = L.tileLayer(ESRI + 'Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {maxZoom:19, maxNativeZoom:16, attribution:'Esri, HERE, Garmin, OpenStreetMap-Mitwirkende'});
+const dark = L.tileLayer(ESRI + 'Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {maxZoom:19, maxNativeZoom:16, attribution:tr('Esri, HERE, Garmin, OpenStreetMap-Mitwirkende', 'Esri, HERE, Garmin, OpenStreetMap contributors')});
 const darkLabels = L.tileLayer(ESRI + 'Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {maxZoom:19, maxNativeZoom:16});
 const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom:19, attribution:'Esri, Maxar, Earthstar Geographics'});
 const satLabels = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {maxZoom:19});
@@ -452,7 +466,7 @@ const satLabels = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/servi
   l.on('tileload', () => { tilesOk++; $('#tileNote').classList.remove('show'); });
   l.on('tileerror', () => { tilesBad++; if (!tilesOk && tilesBad > 3) $('#tileNote').classList.add('show'); });
 });
-const BASES = {dark:'Nacht', light:'Hell', sat:'Satellit'};
+const BASES = {dark:tr('Nacht', 'Night'), light:tr('Hell', 'Light'), sat:tr('Satellit', 'Satellite')};
 let baseKey = 'dark';
 try { baseKey = localStorage.getItem('sq-base') || 'dark'; } catch (e) {}
 if (!BASES[baseKey]) baseKey = 'dark';
@@ -493,7 +507,7 @@ function renderPins() {
     const keys = new Set(g.qs.map(iconFor));
     const c = g.qs.some(q => q.status === 'open' && q.to_user === S.me.id) ? 'for-me' : g.qs.every(q => q.status === 'pending') ? 'pending' : 'by-me';
     const icon = L.divIcon({className:'', html:`<div class="pin ${c}">${qIconSVG(keys.size === 1 ? [...keys][0] : 'heart')}<span class="cnt">${g.qs.length}</span></div>`, iconSize:[40,40], iconAnchor:[20,20]});
-    L.marker([lat, lng], {icon, keyboard:true, title:`${g.qs.length} Quests`}).on('click', () => {
+    L.marker([lat, lng], {icon, keyboard:true, title:tr(`${g.qs.length} Quests`, `${g.qs.length} quests`)}).on('click', () => {
       const spread = Math.max(...g.qs.map(q => metersBetween(g.qs[0], {lat:q.lat, lng:q.lng})));
       if (spread > 40 && map.getZoom() < 17) { map.fitBounds(L.latLngBounds(g.qs.map(q => [q.lat, q.lng])).pad(.5), {maxZoom:18}); return; }
       showCluster(g.qs.map(q => q.id));
@@ -507,9 +521,9 @@ function showCluster(ids) {
   if (qs.length === 1) { openCluster = null; return showCard(qs[0].id); }
   openCluster = qs.map(q => q.id); openCardId = null;
   $('#placeCard').classList.remove('show');
-  const tag = q => q.status === 'pending' ? 'Wartet auf Bestätigung' : (q.from_user === q.to_user ? 'Für dich selbst' : (q.to_user === S.me.id ? `Von ${esc(U(q.from_user).name)}` : `Für ${esc(U(q.to_user).name)}`));
+  const tag = q => q.status === 'pending' ? tr('Wartet auf Bestätigung', 'Waiting for confirmation') : (q.from_user === q.to_user ? tr('Für dich selbst', 'For yourself') : (q.to_user === S.me.id ? tr(`Von ${esc(U(q.from_user).name)}`, `From ${esc(U(q.from_user).name)}`) : tr(`Für ${esc(U(q.to_user).name)}`, `For ${esc(U(q.to_user).name)}`)));
   const el = $('#questCard');
-  el.innerHTML = `<article class="quest"><div class="q-head"><h3>${qs.length} Quests an diesem Ort</h3><button class="close-x" data-a="close-card" aria-label="Schließen">${ICONS.x}</button></div>
+  el.innerHTML = `<article class="quest"><div class="q-head"><h3>${tr(`${qs.length} Quests an diesem Ort`, `${qs.length} quests at this place`)}</h3><button class="close-x" data-a="close-card" aria-label="${tr('Schließen', 'Close')}">${ICONS.x}</button></div>
     <div class="clist">${qs.map(q => `<button class="citem" data-a="open-q" data-id="${q.id}"><span class="qi">${q.status === 'pending' ? ICONS.check : qIconSVG(iconFor(q))}</span><span class="ct"><b>${esc(q.title)}</b><small>${tag(q)}</small></span><span class="reward">+${q.reward}</span></button>`).join('')}</div></article>`;
   el.classList.add('show');
 }
@@ -519,35 +533,47 @@ function dist(q) {
   const dLat = (q.lat - userPos.lat) * rad, dLng = (q.lng - userPos.lng) * rad;
   const a = Math.sin(dLat/2)**2 + Math.cos(userPos.lat*rad) * Math.cos(q.lat*rad) * Math.sin(dLng/2)**2;
   const m = 2 * R * Math.asin(Math.sqrt(a));
-  return m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toLocaleString('de-DE', {maximumFractionDigits:1})} km`;
+  return m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toLocaleString(LOC, {maximumFractionDigits:1})} km`;
 }
 
 
 /* ---------- Mission-Texte (Schlagwörter und Vorlagen, keine KI) ---------- */
 const FLAVOR = [
-  [/rewe|edeka|lidl|aldi|penny|netto|kaufland|rossmann|\bdm\b|einkauf|supermarkt|besorg|kauf/, [
-    'Erledige den Einkauf für {g}. Das wird {g} sehr freuen.', '{g} hat einen Einkaufszettel und großes Vertrauen in dich.', 'Ein voller Einkaufskorb macht {g} glücklich.']],
-  [/kaffee|café|cafe|latte|starbucks|americano|espresso|cappuccino/, [
-    '{g} braucht dringend Koffein. Du bist die Rettung.', 'Ein guter Kaffee, und {g} strahlt den ganzen Tag.', 'Liefere den Kaffee, bevor {g} einschläft.']],
-  [/essen|pizza|burger|döner|doener|restaurant|bäcker|brötchen|kuchen|\beis\b|sushi|mittag|abendessen|frühstück|lieferando|snack|schoko/, [
-    '{g} hat Hunger. Mach dich auf den Weg.', 'Gutes Essen, gute Laune. {g} wird es dir danken.', 'Bring {g} etwas Leckeres mit.']],
-  [/apotheke|medikament|tablette|arzt|rezept/, [
-    '{g} verlässt sich auf dich. Gesundheit geht vor.', 'Hol, was {g} braucht, und werde zum Helden des Tages.', 'Ein kleiner Weg und eine große Hilfe für {g}.']],
-  [/post|paket|dhl|hermes|dpd|brief|packstation/, [
-    '{g} wartet auf das Paket. Mach es möglich.', 'Erledige den Postweg für {g}.', 'Ein kurzer Stopp, und {g} hat einen Punkt weniger auf der Liste.']],
-  [/reinigung|wäsche|waschen|putz|spülmaschine|aufräum/, [
-    'Sauber und ohne Umweg: {g} wird es merken.', 'Ordnung schaffen, Punkte sammeln. {g} wird begeistert sein.', '{g} hat dafür gerade keine Zeit. Du schon.']],
-  [/blume|strauß|geschenk|überraschung|karte kaufen|schokolade/, [
-    'Eine kleine Überraschung für {g}. Das gibt ein Lächeln.', 'Bring etwas Schönes mit. {g} wird sich riesig freuen.', 'Kleine Geste, große Wirkung bei {g}.']],
-  [/möbel|ikea|aufbauen|repar|baumarkt|hornbach|obi|werkzeug|glühbirne/, [
-    'Handwerker-Einsatz für {g}. Das Werkzeug wartet.', 'Mach es zu Hause gemütlicher. {g} wird es lieben.', '{g} zählt auf deine handwerklichen Talente.']],
-  [/tanken|auto|werkstatt|tüv|waschstraße/, [
-    'Tank voll, {g} glücklich.', 'Erledige die Fahrt für {g}. Vollgas.', 'Eine Mission auf vier Rädern. {g} ist dir dankbar.']],
-  [/kino|film|date|spazier|wein|bar\b|konzert|abend/, [
-    'Eine gute Zeit wartet. {g} freut sich auf dich.', 'Mach den Abend mit {g} unvergesslich.', 'Zeit zu zweit zählt doppelt. {g} freut sich.']]
+  [/rewe|edeka|lidl|aldi|penny|netto|kaufland|rossmann|\bdm\b|einkauf|supermarkt|besorg|kauf|grocer|shopping|supermarket|walmart|tesco|target\b|costco|carrefour|errand|buy\b/, [
+    'Erledige den Einkauf für {g}. Das wird {g} sehr freuen.', '{g} hat einen Einkaufszettel und großes Vertrauen in dich.', 'Ein voller Einkaufskorb macht {g} glücklich.'], [
+    'Do the shopping for {g}. {g} will be thrilled.', '{g} has a shopping list and big faith in you.', 'A full shopping basket makes {g} happy.']],
+  [/kaffee|café|cafe|latte|starbucks|americano|espresso|cappuccino|coffee|tea\b/, [
+    '{g} braucht dringend Koffein. Du bist die Rettung.', 'Ein guter Kaffee, und {g} strahlt den ganzen Tag.', 'Liefere den Kaffee, bevor {g} einschläft.'], [
+    '{g} badly needs caffeine. You are the rescue.', 'One good coffee and {g} glows all day.', 'Deliver the coffee before {g} falls asleep.']],
+  [/essen|pizza|burger|döner|doener|restaurant|bäcker|brötchen|kuchen|\beis\b|sushi|mittag|abendessen|frühstück|lieferando|snack|schoko|food|lunch|dinner|breakfast|bakery|cake|ice cream|takeout|take-out|takeaway|taco|dessert/, [
+    '{g} hat Hunger. Mach dich auf den Weg.', 'Gutes Essen, gute Laune. {g} wird es dir danken.', 'Bring {g} etwas Leckeres mit.'], [
+    '{g} is hungry. Get going.', 'Good food, good mood. {g} will thank you.', 'Bring {g} something tasty.']],
+  [/apotheke|medikament|tablette|arzt|rezept|pharmacy|medicine|prescription|doctor|drugstore/, [
+    '{g} verlässt sich auf dich. Gesundheit geht vor.', 'Hol, was {g} braucht, und werde zum Helden des Tages.', 'Ein kleiner Weg und eine große Hilfe für {g}.'], [
+    '{g} is counting on you. Health comes first.', 'Pick up what {g} needs and become the hero of the day.', 'A short trip and a big help for {g}.']],
+  [/post|paket|dhl|hermes|dpd|brief|packstation|parcel|package|mail\b|ups\b|fedex|courier/, [
+    '{g} wartet auf das Paket. Mach es möglich.', 'Erledige den Postweg für {g}.', 'Ein kurzer Stopp, und {g} hat einen Punkt weniger auf der Liste.'], [
+    '{g} is waiting for the package. Make it happen.', 'Run the post errand for {g}.', 'One quick stop and {g} has one thing less on the list.']],
+  [/reinigung|wäsche|waschen|putz|spülmaschine|aufräum|laundry|clean|dishwasher|tidy|dry clean|vacuum/, [
+    'Sauber und ohne Umweg: {g} wird es merken.', 'Ordnung schaffen, Punkte sammeln. {g} wird begeistert sein.', '{g} hat dafür gerade keine Zeit. Du schon.'], [
+    'Clean and no detours: {g} will notice.', 'Create order, collect points. {g} will be delighted.', '{g} has no time for this right now. You do.']],
+  [/blume|strauß|geschenk|überraschung|karte kaufen|schokolade|flower|bouquet|gift|surprise|chocolate/, [
+    'Eine kleine Überraschung für {g}. Das gibt ein Lächeln.', 'Bring etwas Schönes mit. {g} wird sich riesig freuen.', 'Kleine Geste, große Wirkung bei {g}.'], [
+    'A little surprise for {g}. That earns a smile.', 'Bring something nice. {g} will be over the moon.', 'Small gesture, big effect on {g}.']],
+  [/möbel|ikea|aufbauen|repar|baumarkt|hornbach|obi|werkzeug|glühbirne|furniture|assemble|hardware store|home depot|tool|light bulb|fix\b/, [
+    'Handwerker-Einsatz für {g}. Das Werkzeug wartet.', 'Mach es zu Hause gemütlicher. {g} wird es lieben.', '{g} zählt auf deine handwerklichen Talente.'], [
+    'Handyman duty for {g}. The tools are waiting.', 'Make home cozier. {g} will love it.', '{g} is counting on your handy skills.']],
+  [/tanken|auto|werkstatt|tüv|waschstraße|gas station|petrol|fuel|car wash|garage|mechanic/, [
+    'Tank voll, {g} glücklich.', 'Erledige die Fahrt für {g}. Vollgas.', 'Eine Mission auf vier Rädern. {g} ist dir dankbar.'], [
+    'Full tank, happy {g}.', 'Run the drive for {g}. Full throttle.', 'A mission on four wheels. {g} will be grateful.']],
+  [/kino|film|date|spazier|wein|bar\b|konzert|abend|cinema|movie|walk|wine|concert|evening|night out/, [
+    'Eine gute Zeit wartet. {g} freut sich auf dich.', 'Mach den Abend mit {g} unvergesslich.', 'Zeit zu zweit zählt doppelt. {g} freut sich.'], [
+    'A good time awaits. {g} is looking forward to you.', 'Make the evening with {g} unforgettable.', 'Time together counts double. {g} is looking forward to it.']]
 ];
-const FLAVOR_DEFAULT = ['{g} wird das zu schätzen wissen.', '{g} zählt auf dich. Mach es zu deiner besten Mission.', 'Eine Mission für {g}. Der Lohn wartet.'];
-const FLAVOR_SELF = ['Das hast du dir verdient.', 'Eine Mission für dich selbst. Zieh es durch.', 'Kleiner Schritt, große Wirkung. Du schaffst das.'];
+const FLAVOR_DEFAULT = tr(['{g} wird das zu schätzen wissen.', '{g} zählt auf dich. Mach es zu deiner besten Mission.', 'Eine Mission für {g}. Der Lohn wartet.'],
+  ['{g} will appreciate this.', '{g} is counting on you. Make it your best mission.', 'A mission for {g}. The reward is waiting.']);
+const FLAVOR_SELF = tr(['Das hast du dir verdient.', 'Eine Mission für dich selbst. Zieh es durch.', 'Kleiner Schritt, große Wirkung. Du schaffst das.'],
+  ['You have earned this.', 'A mission for yourself. Go through with it.', 'Small step, big effect. You can do this.']);
 function flavorFor(q, giverName) {
   const self = q.from_user === q.to_user;
   const h = [...String(q.id)].reduce((a, c) => a + c.charCodeAt(0), 0);
@@ -555,7 +581,7 @@ function flavorFor(q, giverName) {
   if (!self) {
     const text = `${q.title} ${q.descr || ''} ${q.place || ''}`.toLowerCase();
     const hit = FLAVOR.find(([re]) => re.test(text));
-    if (hit) list = hit[1];
+    if (hit) list = LANG === 'de' ? hit[1] : hit[2];
   }
   return list[h % list.length].replaceAll('{g}', giverName);
 }
@@ -580,23 +606,24 @@ const QI = {
   book:'<path d="M4 5a2 2 0 012-2h13v15H6a2 2 0 00-2 2V5z"/><path d="M6 18h13v3H6a2 2 0 010-3z"/>',
   heart:null
 };
-const QI_LABEL = {bag:'Einkauf', coffee:'Kaffee', food:'Essen', pill:'Apotheke', parcel:'Paket', shirt:'Wäsche', broom:'Putzen', flower:'Blumen', gift:'Geschenk', tool:'Handwerk', car:'Auto', ticket:'Kino', paw:'Tier', sport:'Sport', book:'Lernen', heart:'Herz'};
+const QI_LABEL = tr({bag:'Einkauf', coffee:'Kaffee', food:'Essen', pill:'Apotheke', parcel:'Paket', shirt:'Wäsche', broom:'Putzen', flower:'Blumen', gift:'Geschenk', tool:'Handwerk', car:'Auto', ticket:'Kino', paw:'Tier', sport:'Sport', book:'Lernen', heart:'Herz'},
+  {bag:'Shopping', coffee:'Coffee', food:'Food', pill:'Pharmacy', parcel:'Parcel', shirt:'Laundry', broom:'Cleaning', flower:'Flowers', gift:'Gift', tool:'DIY', car:'Car', ticket:'Cinema', paw:'Pets', sport:'Sports', book:'Study', heart:'Heart'});
 const QI_RULES = [
-  ['coffee', /kaffee|café|cafe|latte|starbucks|americano|espresso|cappuccino|tee\b/],
-  ['food', /essen|pizza|burger|döner|doener|restaurant|bäcker|brötchen|kuchen|\beis\b|sushi|mittag|abendessen|frühstück|lieferando|snack|kochen|schoko/],
-  ['pill', /apotheke|medikament|tablette|arzt|rezept|impf/],
-  ['parcel', /post\b|paket|dhl|hermes|dpd|brief|packstation|abholen/],
-  ['shirt', /wäsche|reinigung|waschen|bügel|aufhäng|kleid|hemd|schuhe/],
-  ['broom', /putz|aufräum|spülmaschine|staub|müll|saugen|wischen|ordnung/],
-  ['flower', /blume|strauß|garten|pflanze/],
-  ['gift', /geschenk|überraschung|geburtstag|jubiläum/],
-  ['tool', /möbel|ikea|aufbauen|repar|baumarkt|hornbach|obi|werkzeug|glühbirne|montier|bohren/],
-  ['car', /tanken|auto\b|werkstatt|tüv|waschstraße|fahren|abholen vom/],
-  ['ticket', /kino|film|date|konzert|theater|wein|bar\b|ausgehen|netflix/],
-  ['paw', /hund|gassi|katze|tier|futter|tierarzt/],
-  ['sport', /sport|gym|joggen|laufen|training|yoga|fitness|schwimm/],
-  ['book', /buch|bücher|bibliothek|lernen|schule|uni\b|hausaufgabe/],
-  ['bag', /rewe|edeka|lidl|aldi|penny|netto|kaufland|rossmann|\bdm\b|einkauf|supermarkt|besorg|kauf|laden|markt/]
+  ['coffee', /kaffee|café|cafe|latte|starbucks|americano|espresso|cappuccino|tee\b|coffee|tea\b/],
+  ['food', /essen|pizza|burger|döner|doener|restaurant|bäcker|brötchen|kuchen|\beis\b|sushi|mittag|abendessen|frühstück|lieferando|snack|kochen|schoko|food|lunch|dinner|breakfast|bakery|cake|ice cream|takeout|takeaway|cook|dessert/],
+  ['pill', /apotheke|medikament|tablette|arzt|rezept|impf|pharmacy|medicine|prescription|doctor|vaccin/],
+  ['parcel', /post\b|paket|dhl|hermes|dpd|brief|packstation|abholen|parcel|package|mail\b|courier|pick up/],
+  ['shirt', /wäsche|reinigung|waschen|bügel|aufhäng|kleid|hemd|schuhe|laundry|iron|dry clean|clothes|shirt|shoes/],
+  ['broom', /putz|aufräum|spülmaschine|staub|müll|saugen|wischen|ordnung|clean|tidy|vacuum|dust|trash|garbage|mop|dishes/],
+  ['flower', /blume|strauß|garten|pflanze|flower|bouquet|garden|plant/],
+  ['gift', /geschenk|überraschung|geburtstag|jubiläum|gift|surprise|birthday|anniversary/],
+  ['tool', /möbel|ikea|aufbauen|repar|baumarkt|hornbach|obi|werkzeug|glühbirne|montier|bohren|furniture|assemble|hardware|tool|light bulb|fix\b|drill/],
+  ['car', /tanken|auto\b|werkstatt|tüv|waschstraße|fahren|abholen vom|gas station|petrol|fuel|car wash|garage|mechanic|drive/],
+  ['ticket', /kino|film|date|konzert|theater|wein|bar\b|ausgehen|netflix|cinema|movie|concert|theatre|theater|wine|go out/],
+  ['paw', /hund|gassi|katze|tier|futter|tierarzt|dog|walk the|cat\b|pet\b|vet\b|pet food/],
+  ['sport', /sport|gym|joggen|laufen|training|yoga|fitness|schwimm|jog|workout|swim|exercise/],
+  ['book', /buch|bücher|bibliothek|lernen|schule|uni\b|hausaufgabe|book|library|study|school|homework|university/],
+  ['bag', /rewe|edeka|lidl|aldi|penny|netto|kaufland|rossmann|\bdm\b|einkauf|supermarkt|besorg|kauf|laden|markt|grocer|shopping|supermarket|walmart|tesco|costco|carrefour|errand|store\b|market\b/]
 ];
 function autoIcon(text) {
   const t = String(text || '').toLowerCase();
@@ -617,9 +644,12 @@ let pickedIcon = '';
    Punkte = Summe der Belohnungen aller erledigten Quests (Credits ausgeben mindert sie nicht).
    Paar-Modus: Punkte beider zusammen füllen das gemeinsame Haus. Solo: nur deine eigenen. */
 const LV_XP = [0, 100, 300, 600, 1000, 1600, 2500, 4000];
-const LV_DUO = ['Funke', 'Erstes Date', 'Verliebt', 'Zusammen unterwegs', 'Eingespieltes Team', 'Traumpaar', 'Seelenverwandte', 'Liebes-Legende'];
-const LV_SOLO = ['Frisch gestartet', 'Ordnungs-Lehrling', 'Alltags-Profi', 'Organisations-Talent', 'Haushalts-Boss', 'Power-Haushalt', 'Alltags-Legende', 'Meister des Alltags'];
-const LV_HOUSE = ['Mini-Zelt', 'Familienzelt', 'Wohnwagen', 'Bungalow', 'Modernes Haus', 'Haus mit Garage', 'Villa mit Pool', 'Strandvilla'];
+const LV_DUO = tr(['Funke', 'Erstes Date', 'Verliebt', 'Zusammen unterwegs', 'Eingespieltes Team', 'Traumpaar', 'Seelenverwandte', 'Liebes-Legende'],
+  ['Spark', 'First Date', 'In Love', 'On the Road Together', 'Dream Team', 'Power Couple', 'Soulmates', 'Love Legend']);
+const LV_SOLO = tr(['Frisch gestartet', 'Ordnungs-Lehrling', 'Alltags-Profi', 'Organisations-Talent', 'Haushalts-Boss', 'Power-Haushalt', 'Alltags-Legende', 'Meister des Alltags'],
+  ['Fresh Start', 'Tidy Apprentice', 'Everyday Pro', 'Organizing Talent', 'Household Boss', 'Power Household', 'Everyday Legend', 'Life Admin Master']);
+const LV_HOUSE = tr(['Mini-Zelt', 'Familienzelt', 'Wohnwagen', 'Bungalow', 'Modernes Haus', 'Haus mit Garage', 'Villa mit Pool', 'Strandvilla'],
+  ['Mini tent', 'Family tent', 'Caravan', 'Bungalow', 'Modern house', 'House with garage', 'Villa with pool', 'Beach villa']);
 const doneSum = f => S.quests.filter(q => q.status === 'done' && f(q)).reduce((a, q) => a + q.reward, 0);
 const xpMe = () => doneSum(q => q.to_user === S.me.id);
 const xpOther = () => S.partner ? doneSum(q => q.to_user === S.partner.id) : 0;
@@ -668,18 +698,18 @@ function houseSVG(lv, solo) {
 }
 function profileHTML() {
   const solo = soloOn(), g = gameInfo(), names = gameNames();
-  const next = g.nxt ? `Noch ${g.nxt - g.xp} Punkte bis Stufe ${g.lv + 1}: ${esc(names[g.lv])}` : 'Höchste Stufe erreicht. Du bist eine Legende.';
-  const people = solo || !S.partner ? '' : `<div class="split"><div><b>${esc(S.me.name)}</b><span>${xpMe()} Punkte</span></div><div><b>${esc(S.partner.name)}</b><span>${xpOther()} Punkte</span></div></div>`;
+  const next = g.nxt ? tr(`Noch ${g.nxt - g.xp} Punkte bis Stufe ${g.lv + 1}: ${esc(names[g.lv])}`, `${g.nxt - g.xp} points to level ${g.lv + 1}: ${esc(names[g.lv])}`) : tr('Höchste Stufe erreicht. Du bist eine Legende.', 'Top level reached. You are a legend.');
+  const people = solo || !S.partner ? '' : `<div class="split"><div><b>${esc(S.me.name)}</b><span>${xpMe()} ${tr('Punkte', 'points')}</span></div><div><b>${esc(S.partner.name)}</b><span>${xpOther()} ${tr('Punkte', 'points')}</span></div></div>`;
   const done = S.quests.filter(q => q.status === 'done' && (solo ? q.to_user === S.me.id : true)).length;
-  return `${sheetTip('profile', solo ? 'Das ist dein Fortschritt. Jede erledigte Quest bringt Punkte, dein Haus wächst mit jeder Stufe. Unten siehst du alle Stufen.' : 'Das ist euer gemeinsamer Fortschritt. Jede erledigte Quest bringt Punkte, euer Haus wächst mit jeder Stufe. Unten siehst du alle Stufen.')}<div class="hero"><span class="mode-tag">${solo ? 'Solo' : 'Paar'}</span>${houseSVG(g.lv, solo)}</div>
-    <h2>Stufe ${g.lv} · ${esc(g.name)}</h2>
+  return `${sheetTip('profile', solo ? tr('Das ist dein Fortschritt. Jede erledigte Quest bringt Punkte, dein Haus wächst mit jeder Stufe. Unten siehst du alle Stufen.', 'This is your progress. Every completed quest earns points, and your house grows with each level. Below you can see all levels.') : tr('Das ist euer gemeinsamer Fortschritt. Jede erledigte Quest bringt Punkte, euer Haus wächst mit jeder Stufe. Unten siehst du alle Stufen.', 'This is your shared progress. Every completed quest earns points, and your house grows with each level. Below you can see all levels.'))}<div class="hero"><span class="mode-tag">${solo ? 'Solo' : tr('Paar', 'Couple')}</span>${houseSVG(g.lv, solo)}</div>
+    <h2>${tr('Stufe', 'Level')} ${g.lv} · ${esc(g.name)}</h2>
     <div class="bar" role="progressbar" aria-valuenow="${g.pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${g.pct}%"></i></div>
-    <p class="bar-l"><span>${g.xp} Punkte</span><span>${g.nxt ? g.nxt + ' Punkte' : 'Max'}</span></p>
+    <p class="bar-l"><span>${g.xp} ${tr('Punkte', 'points')}</span><span>${g.nxt ? g.nxt + ' ' + tr('Punkte', 'points') : 'Max'}</span></p>
     <p>${next}</p>
     ${people}
-    <p>${done} Quests erledigt. Jede erledigte Quest bringt so viele Punkte, wie ihre Belohnung in Credits wert ist.</p>
-    <div class="road">${LV_XP.map((t, i) => `<div class="step ${g.lv > i + 1 ? 'done' : g.lv === i + 1 ? 'now' : ''}"><span class="n">${i + 1}</span><span class="t"><b>${esc(names[i])}</b><small>${LV_HOUSE[i]} · ab ${t} Punkte</small></span></div>`).join('')}</div>
-    <button type="button" class="btn block" data-a="close-sheet">Schließen</button>`;
+    <p>${tr(`${done} Quests erledigt. Jede erledigte Quest bringt so viele Punkte, wie ihre Belohnung in Credits wert ist.`, `${done} quests completed. Every completed quest earns as many points as its reward is worth in credits.`)}</p>
+    <div class="road">${LV_XP.map((t, i) => `<div class="step ${g.lv > i + 1 ? 'done' : g.lv === i + 1 ? 'now' : ''}"><span class="n">${i + 1}</span><span class="t"><b>${esc(names[i])}</b><small>${LV_HOUSE[i]} · ${tr(`ab ${t} Punkte`, `from ${t} points`)}</small></span></div>`).join('')}</div>
+    <button type="button" class="btn block" data-a="close-sheet">${tr('Schließen', 'Close')}</button>`;
 }
 function currentLevel() { return gameInfo().lv; }
 let xpPopTimer;
@@ -691,18 +721,20 @@ function checkLevelUp(silent) {
   if (silent || isNaN(before) || now <= before) return;
   const a = infoFor(before), g = infoFor(now), gain = now - before;
   if (g.lv > a.lv) {
-    openSheet(`<div class="hero pop">${houseSVG(g.lv, soloOn())}</div><h2>Stufe ${g.lv} geschafft!</h2><p style="text-align:center;color:var(--mint);font-weight:700;font-size:18px">${esc(g.name)} · +${gain} Punkte</p>
-      <p style="text-align:center">${soloOn() ? 'Dein Alltag läuft. Weiter so.' : 'Ihr habt euch ein Stück weiter zusammen hochgespielt.'}</p><button type="button" class="btn primary block" data-a="close-sheet">Weiter</button>`);
+    openSheet(`<div class="hero pop">${houseSVG(g.lv, soloOn())}</div><h2>${tr(`Stufe ${g.lv} geschafft!`, `Level ${g.lv} reached!`)}</h2><p style="text-align:center;color:var(--mint);font-weight:700;font-size:18px">${esc(g.name)} · +${gain} ${tr('Punkte', 'points')}</p>
+      <p style="text-align:center">${soloOn() ? tr('Dein Alltag läuft. Weiter so.', 'Your everyday life is running smoothly. Keep it up.') : tr('Ihr habt euch ein Stück weiter zusammen hochgespielt.', 'You have levelled up together another step.')}</p><button type="button" class="btn primary block" data-a="close-sheet">${tr('Weiter', 'Continue')}</button>`);
     return;
   }
   const pop = $('#xpPop');
-  pop.innerHTML = `<b>+${gain} Punkte</b><span>Stufe ${g.lv} · ${esc(g.name)}</span><div class="bar"><i style="width:${a.pct}%"></i></div>`;
+  pop.innerHTML = `<b>+${gain} ${tr('Punkte', 'points')}</b><span>${tr('Stufe', 'Level')} ${g.lv} · ${esc(g.name)}</span><div class="bar"><i style="width:${a.pct}%"></i></div>`;
   pop.classList.add('show');
   requestAnimationFrame(() => requestAnimationFrame(() => { const i = pop.querySelector('.bar i'); if (i) i.style.width = g.pct + '%'; }));
   clearTimeout(xpPopTimer); xpPopTimer = setTimeout(() => pop.classList.remove('show'), 3600);
 }
 
 /* ---------- Quest card ---------- */
+const isApple = /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent);
+const routeURL = (lat, lng) => isApple ? `https://maps.apple.com/?daddr=${lat},${lng}&dirflg=w` : `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}&travelmode=walking`;
 function questHTML(q, inMap) {
   const giver = U(q.from_user), taker = U(q.to_user);
   const toDo = q.to_user === S.me.id, given = q.from_user === S.me.id, self = q.from_user === q.to_user;
@@ -710,32 +742,32 @@ function questHTML(q, inMap) {
   let actions = '';
   if (q.status === 'open') {
     if (toDo) {
-      actions += self ? `<button class="btn mint" data-a="self-done" data-id="${q.id}">Erledigt</button>` : `<button class="btn primary" data-a="finish" data-id="${q.id}">Erledigt melden</button>`;
-      actions += `<a class="btn ghost" target="_blank" rel="noopener" href="https://maps.apple.com/?daddr=${q.lat},${q.lng}&dirflg=w">Route</a>`;
+      actions += self ? `<button class="btn mint" data-a="self-done" data-id="${q.id}">${tr('Erledigt', 'Done')}</button>` : `<button class="btn primary" data-a="finish" data-id="${q.id}">${tr('Erledigt melden', 'Report as done')}</button>`;
+      actions += `<a class="btn ghost" target="_blank" rel="noopener" href="${routeURL(q.lat, q.lng)}">${tr('Route', 'Route')}</a>`;
     }
-    if (given) actions += `<button class="btn ghost danger" data-a="del-q" data-id="${q.id}">Löschen</button>`;
+    if (given) actions += `<button class="btn ghost danger" data-a="del-q" data-id="${q.id}">${tr('Löschen', 'Delete')}</button>`;
   } else if (q.status === 'pending') {
     if (given) {
-      actions += `<button class="btn mint" data-a="confirm" data-id="${q.id}">Bestätigen</button>`;
-      actions += `<button class="btn ghost" data-a="reject" data-id="${q.id}">Nochmal</button>`;
-    } else actions += `<span class="tag wait">Wartet auf ${esc(giver.name)}</span>`;
+      actions += `<button class="btn mint" data-a="confirm" data-id="${q.id}">${tr('Bestätigen', 'Confirm')}</button>`;
+      actions += `<button class="btn ghost" data-a="reject" data-id="${q.id}">${tr('Nochmal', 'Redo')}</button>`;
+    } else actions += `<span class="tag wait">${tr(`Wartet auf ${esc(giver.name)}`, `Waiting for ${esc(giver.name)}`)}</span>`;
   }
-  if (!inMap) actions += `<button class="btn ghost" data-a="focus" data-id="${q.id}">Auf Karte</button>`;
-  if (inMap && openCluster) actions += `<button class="btn ghost" data-a="back-cluster">Zur Liste</button>`;
+  if (!inMap) actions += `<button class="btn ghost" data-a="focus" data-id="${q.id}">${tr('Auf Karte', 'On map')}</button>`;
+  if (inMap && openCluster) actions += `<button class="btn ghost" data-a="back-cluster">${tr('Zur Liste', 'Back to list')}</button>`;
   const d = dist(q);
   return `<article class="quest ${cls}">
     <div class="q-head">
       <span class="avatar ${giver.id === S.me.id ? '' : 'mint'}">${esc(initial(giver.name))}</span>
       <h3><span class="qi">${qIconSVG(iconFor(q))}</span>${esc(q.title)}</h3>
       <span class="reward">+${q.reward}</span>
-      ${inMap ? `<button class="close-x" data-a="close-card" aria-label="Schließen">${ICONS.x}</button>` : ''}
+      ${inMap ? `<button class="close-x" data-a="close-card" aria-label="${tr('Schließen', 'Close')}">${ICONS.x}</button>` : ''}
     </div>
     <p class="q-like">${ICONS.heart} ${esc(flavorFor(q, giver.name))}</p>
     ${q.place ? `<p class="q-place">${ICONS.map} ${esc(q.place)}</p>` : ''}
     ${q.descr ? `<p class="q-desc">${esc(q.descr)}</p>` : ''}
-    ${safeImg(q.proof) && q.status === 'pending' ? `<img class="proof" src="${safeImg(q.proof)}" alt="Beweisfoto">` : ''}
+    ${safeImg(q.proof) && q.status === 'pending' ? `<img class="proof" src="${safeImg(q.proof)}" alt="${tr('Beweisfoto', 'Proof photo')}">` : ''}
     ${q.note && q.status === 'pending' ? `<p class="note">„${esc(q.note)}“</p>` : ''}
-    <p class="q-meta"><span>${self ? 'Für dich selbst' : 'Für ' + esc(taker.name)}</span>${d ? `<span>${d} entfernt</span>` : ''}<span>${fmtTime(q.created_at)}</span></p>
+    <p class="q-meta"><span>${self ? tr('Für dich selbst', 'For yourself') : tr('Für ', 'For ') + esc(taker.name)}</span>${d ? `<span>${tr(`${d} entfernt`, `${d} away`)}</span>` : ''}<span>${fmtTime(q.created_at)}</span></p>
     ${actions ? `<div class="q-actions">${actions}</div>` : ''}
   </article>`;
 }
@@ -753,26 +785,26 @@ function hideCard() { openCardId = null; openCluster = null; $('#questCard').cla
 /* ---------- Views ---------- */
 function renderTop() {
   const m = S.me;
-  $('#chip').innerHTML = `<span class="avatar">${esc(initial(m.name))}</span><span class="who"><b>${esc(m.name)}</b><small>${credits(m.id)} Credits · Stufe ${currentLevel()}</small></span>`;
+  $('#chip').innerHTML = `<span class="avatar">${esc(initial(m.name))}</span><span class="who"><b>${esc(m.name)}</b><small>${credits(m.id)} Credits · ${tr('Stufe', 'Level')} ${currentLevel()}</small></span>`;
 }
 function renderQuests() {
   const mine = S.quests.filter(q => q.to_user === S.me.id && q.status !== 'done');
   const given = S.quests.filter(q => q.from_user === S.me.id && q.to_user !== S.me.id && q.status !== 'done');
-  const o = other() || {name:'deinen Schatz'};
+  const o = other() || {name:tr('deinen Schatz', 'your partner')};
   $('#view-quests').innerHTML = `<div class="inner">
     <h1>Quests</h1>
     ${S.partner ? '' : inviteHTML()}
-    <button class="btn primary block" data-a="new">${ICONS.plus} ${soloOn() ? 'Neue Quest für dich' : 'Neue Quest für ' + esc(o.name)}</button>
-    <h2>Für dich</h2>
-    ${mine.length ? mine.map(q => questHTML(q, false)).join('') : `<p class="empty">${soloOn() ? 'Noch keine Quest. Leg dir eine an und setz den Pin auf die Karte.' : 'Gerade keine offene Quest für dich.'}</p>`}
-    ${S.partner ? `<h2>Von dir gestellt</h2>
-    ${given.length ? given.map(q => questHTML(q, false)).join('') : `<p class="empty">Du hast ${esc(o.name)} noch nichts aufgetragen.</p>`}` : ''}
-    <h2>Verlauf</h2>
+    <button class="btn primary block" data-a="new">${ICONS.plus} ${soloOn() ? tr('Neue Quest für dich', 'New quest for you') : tr('Neue Quest für ', 'New quest for ') + esc(o.name)}</button>
+    <h2>${tr('Für dich', 'For you')}</h2>
+    ${mine.length ? mine.map(q => questHTML(q, false)).join('') : `<p class="empty">${soloOn() ? tr('Noch keine Quest. Leg dir eine an und setz den Pin auf die Karte.', 'No quests yet. Create one and place the pin on the map.') : tr('Gerade keine offene Quest für dich.', 'No open quests for you right now.')}</p>`}
+    ${S.partner ? `<h2>${tr('Von dir gestellt', 'Set by you')}</h2>
+    ${given.length ? given.map(q => questHTML(q, false)).join('') : `<p class="empty">${tr(`Du hast ${esc(o.name)} noch nichts aufgetragen.`, `You have not given ${esc(o.name)} any quests yet.`)}</p>`}` : ''}
+    <h2>${tr('Verlauf', 'History')}</h2>
     <ul class="log">${S.log.slice(0, 12).map(l => `<li><span>${esc(l.text)}</span><time>${fmtTime(l.created_at)}</time></li>`).join('')}</ul>
   </div>`;
 }
 function renderShop() {
-  const o = other() || {name:'dein Schatz'};
+  const o = other() || {name:tr('dein Schatz', 'your partner')};
   const theirOffers = S.offers.filter(x => x.owner !== S.me.id);
   const myOffers = S.offers.filter(x => x.owner === S.me.id);
   const myCoupons = S.wallet.filter(c => c.buyer === S.me.id);
@@ -780,23 +812,23 @@ function renderShop() {
   const bal = credits(S.me.id);
   $('#view-shop').innerHTML = `<div class="inner">
     <h1>Shop</h1>
-    ${S.partner ? `<div class="offer"><div class="body"><h3>Credits schenken</h3><p>Danke sagen, ohne extra Quest. Dein Guthaben: ${bal} Credits.</p></div><button class="btn primary" data-a="new-gift">Schenken</button></div>` : ''}
-    ${toDeliver.length ? `<h2>Jetzt liefern</h2>${toDeliver.map(c => `<div class="coupon"><div class="body"><h3>${esc(c.title)}</h3><p>${esc(U(c.buyer).name)} hat eingelöst, ${fmtTime(c.redeemed_at)}</p></div><button class="btn mint" data-a="deliver" data-id="${c.id}">Erledigt</button></div>`).join('')}` : ''}
-    ${S.partner ? `<h2>Angebote von ${esc(o.name)}</h2>` : ''}
-    ${!S.partner ? '' : theirOffers.length ? theirOffers.map(x => `<div class="offer"><div class="body"><h3>${esc(x.title)}</h3>${x.descr ? `<p>${esc(x.descr)}</p>` : ''}</div><div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end"><span class="price">${x.cost}</span><button class="btn primary" data-a="buy" data-id="${x.id}" ${bal < x.cost ? 'disabled' : ''}>Kaufen</button></div></div>`).join('') : `<p class="empty">${esc(o.name)} hat noch nichts im Angebot.</p>`}
-    <h2>Meine Coupons</h2>
-    ${myCoupons.length ? myCoupons.map(c => `<div class="coupon ${c.redeemed_at ? 'used' : ''}"><div class="body"><h3>${esc(c.title)}</h3><p>${c.redeemed_at ? (c.delivered_at ? 'Eingelöst und geliefert' : 'Eingelöst, wartet auf Lieferung') : `${c.owner === c.buyer ? 'Von dir selbst' : 'Von ' + esc(U(c.owner).name)}, gekauft ${fmtTime(c.bought_at)}`}</p></div>${c.redeemed_at ? '' : `<button class="btn mint" data-a="redeem" data-id="${c.id}">Einlösen</button>`}</div>`).join('') : '<p class="empty">Noch keine Coupons. Erledige Quests und kauf dir etwas.</p>'}
-    <h2>${soloOn() ? 'Meine Belohnungen' : 'Meine Angebote'}</h2>
-    ${myOffers.length ? myOffers.map(x => `<div class="offer"><div class="body"><h3>${esc(x.title)}</h3>${x.descr ? `<p>${esc(x.descr)}</p>` : ''}</div><div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end"><span class="price">${x.cost}</span>${soloOn() ? `<button class="btn primary" data-a="buy" data-id="${x.id}" ${bal < x.cost ? 'disabled' : ''}>Kaufen</button>` : ''}<button class="btn ghost danger" data-a="del-offer" data-id="${x.id}">Löschen</button></div></div>`).join('') : `<p class="empty">${soloOn() ? 'Lege Belohnungen an, die du dir mit Credits gönnen kannst, zum Beispiel ein Eis oder einen freien Abend.' : 'Biete ' + esc(o.name) + ' etwas an, das sie oder er mit Credits kaufen kann.'}</p>`}
-    <button class="btn block" data-a="new-offer">${ICONS.plus} ${soloOn() ? 'Neue Belohnung' : 'Neues Angebot'}</button>
+    ${S.partner ? `<div class="offer"><div class="body"><h3>${tr('Credits schenken', 'Gift credits')}</h3><p>${tr(`Danke sagen, ohne extra Quest. Dein Guthaben: ${bal} Credits.`, `Say thanks without an extra quest. Your balance: ${bal} credits.`)}</p></div><button class="btn primary" data-a="new-gift">${tr('Schenken', 'Gift')}</button></div>` : ''}
+    ${toDeliver.length ? `<h2>${tr('Jetzt liefern', 'Deliver now')}</h2>${toDeliver.map(c => `<div class="coupon"><div class="body"><h3>${esc(c.title)}</h3><p>${tr(`${esc(U(c.buyer).name)} hat eingelöst, ${fmtTime(c.redeemed_at)}`, `${esc(U(c.buyer).name)} redeemed it, ${fmtTime(c.redeemed_at)}`)}</p></div><button class="btn mint" data-a="deliver" data-id="${c.id}">${tr('Erledigt', 'Done')}</button></div>`).join('')}` : ''}
+    ${S.partner ? `<h2>${tr(`Angebote von ${esc(o.name)}`, `Offers from ${esc(o.name)}`)}</h2>` : ''}
+    ${!S.partner ? '' : theirOffers.length ? theirOffers.map(x => `<div class="offer"><div class="body"><h3>${esc(x.title)}</h3>${x.descr ? `<p>${esc(x.descr)}</p>` : ''}</div><div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end"><span class="price">${x.cost}</span><button class="btn primary" data-a="buy" data-id="${x.id}" ${bal < x.cost ? 'disabled' : ''}>${tr('Kaufen', 'Buy')}</button></div></div>`).join('') : `<p class="empty">${tr(`${esc(o.name)} hat noch nichts im Angebot.`, `${esc(o.name)} has not offered anything yet.`)}</p>`}
+    <h2>${tr('Meine Coupons', 'My coupons')}</h2>
+    ${myCoupons.length ? myCoupons.map(c => `<div class="coupon ${c.redeemed_at ? 'used' : ''}"><div class="body"><h3>${esc(c.title)}</h3><p>${c.redeemed_at ? (c.delivered_at ? tr('Eingelöst und geliefert', 'Redeemed and delivered') : tr('Eingelöst, wartet auf Lieferung', 'Redeemed, waiting for delivery')) : `${c.owner === c.buyer ? tr('Von dir selbst', 'From yourself') : tr('Von ', 'From ') + esc(U(c.owner).name)}, ${tr('gekauft', 'bought')} ${fmtTime(c.bought_at)}`}</p></div>${c.redeemed_at ? '' : `<button class="btn mint" data-a="redeem" data-id="${c.id}">${tr('Einlösen', 'Redeem')}</button>`}</div>`).join('') : `<p class="empty">${tr('Noch keine Coupons. Erledige Quests und kauf dir etwas.', 'No coupons yet. Complete quests and buy yourself something.')}</p>`}
+    <h2>${soloOn() ? tr('Meine Belohnungen', 'My rewards') : tr('Meine Angebote', 'My offers')}</h2>
+    ${myOffers.length ? myOffers.map(x => `<div class="offer"><div class="body"><h3>${esc(x.title)}</h3>${x.descr ? `<p>${esc(x.descr)}</p>` : ''}</div><div style="display:flex;flex-direction:column;gap:6px;align-items:flex-end"><span class="price">${x.cost}</span>${soloOn() ? `<button class="btn primary" data-a="buy" data-id="${x.id}" ${bal < x.cost ? 'disabled' : ''}>${tr('Kaufen', 'Buy')}</button>` : ''}<button class="btn ghost danger" data-a="del-offer" data-id="${x.id}">${tr('Löschen', 'Delete')}</button></div></div>`).join('') : `<p class="empty">${soloOn() ? tr('Lege Belohnungen an, die du dir mit Credits gönnen kannst, zum Beispiel ein Eis oder einen freien Abend.', 'Create rewards you can treat yourself to with credits, such as an ice cream or a free evening.') : tr('Biete ' + esc(o.name) + ' etwas an, das sie oder er mit Credits kaufen kann.', 'Offer ' + esc(o.name) + ' something they can buy with credits.')}</p>`}
+    <button class="btn block" data-a="new-offer">${ICONS.plus} ${soloOn() ? tr('Neue Belohnung', 'New reward') : tr('Neues Angebot', 'New offer')}</button>
   </div>`;
 }
 function renderNav() {
   const todo = S.quests.filter(q => (q.to_user === S.me.id && q.status === 'open') || (q.from_user === S.me.id && q.status === 'pending')).length;
   const deliver = S.wallet.filter(c => c.owner === S.me.id && c.redeemed_at && !c.delivered_at).length;
-  $('#t-map').innerHTML = `${ICONS.map}<span>Karte</span>`;
-  $('#t-quests').innerHTML = `${ICONS.list}<span>Quests</span>${todo ? `<span class="badge">${todo}</span>` : ''}`;
-  $('#t-shop').innerHTML = `${ICONS.bag}<span>Shop</span>${deliver ? `<span class="badge">${deliver}</span>` : ''}`;
+  $('#t-map').innerHTML = `${ICONS.map}<span>${tr('Karte', 'Map')}</span>`;
+  $('#t-quests').innerHTML = `${ICONS.list}<span>${tr('Quests', 'Quests')}</span>${todo ? `<span class="badge">${todo}</span>` : ''}`;
+  $('#t-shop').innerHTML = `${ICONS.bag}<span>${tr('Shop', 'Shop')}</span>${deliver ? `<span class="badge">${deliver}</span>` : ''}`;
   $('#newBtn').innerHTML = `${ICONS.plus} Quest`;
 }
 function renderAll() {
@@ -833,7 +865,7 @@ function startPlacing() {
 function stopPlacing() { placing = false; $('#placeBar').classList.remove('show'); $('#map').style.cursor = ''; }
 let tempPlace = '';
 function iconPickHTML(sel, auto) {
-  return `<button type="button" class="auto ${sel ? '' : 'on'}" data-a="pick-icon" data-v="" aria-label="Automatisch">${qIconSVG(auto)}<span>Auto</span></button>` +
+  return `<button type="button" class="auto ${sel ? '' : 'on'}" data-a="pick-icon" data-v="" aria-label="${tr('Automatisch', 'Automatic')}">${qIconSVG(auto)}<span>Auto</span></button>` +
     Object.keys(QI).filter(k => k !== 'heart').concat(['heart']).map(k => `<button type="button" class="${sel === k ? 'on' : ''}" data-a="pick-icon" data-v="${k}" aria-label="${QI_LABEL[k]}" title="${QI_LABEL[k]}">${qIconSVG(k)}</button>`).join('');
 }
 function refreshIconPick() {
@@ -846,19 +878,19 @@ function openQuestSheet(latlng, place) {
   if (tempMarker) map.removeLayer(tempMarker);
   tempMarker = L.marker(latlng, {icon:pinIcon('temp', ICONS.plus)}).addTo(map);
   tempPos = latlng;
-  const tname = soloOn() ? 'dich' : esc(other().name);
-  openSheet(`<h2>Neue Quest für ${tname}</h2>${sheetTip('qform', 'Gib der Quest einen Titel und eine Belohnung. Das Symbol auf der Karte wählt die App passend zum Titel, du kannst es unten ändern.')}
+  const tname = soloOn() ? tr('dich', 'you') : esc(other().name);
+  openSheet(`<h2>${tr('Neue Quest für ', 'New quest for ')}${tname}</h2>${sheetTip('qform', tr('Gib der Quest einen Titel und eine Belohnung. Das Symbol auf der Karte wählt die App passend zum Titel, du kannst es unten ändern.', 'Give the quest a title and a reward. The app picks the map icon to match the title, and you can change it below.'))}
     <form id="f-quest" class="sheet-form" style="display:flex;flex-direction:column;gap:14px">
-      <label>Titel<input type="text" id="qt" maxlength="60" placeholder="Erledige meinen Einkauf" required autocomplete="off"></label>
-      ${place ? `<div style="display:flex;flex-direction:column;gap:6px"><span style="font-weight:600;font-size:14px;color:var(--muted)">Ort</span><div class="place-row">${ICONS.map}<span>${esc(place)}</span></div></div>` : ''}
-      <label>${soloOn() ? 'Was sollst du hier tun?' : 'Was soll ' + esc(other().name) + ' hier tun?'}<textarea id="qd" maxlength="300" placeholder="Milch, Eier und etwas Obst. Danke!"></textarea></label>
-      <div style="display:flex;flex-direction:column;gap:6px"><span style="font-weight:600;font-size:14px;color:var(--muted)">Symbol auf der Karte</span>
+      <label>${tr('Titel', 'Title')}<input type="text" id="qt" maxlength="60" placeholder="${tr('Erledige meinen Einkauf', 'Do my shopping')}" required autocomplete="off"></label>
+      ${place ? `<div style="display:flex;flex-direction:column;gap:6px"><span style="font-weight:600;font-size:14px;color:var(--muted)">${tr('Ort', 'Place')}</span><div class="place-row">${ICONS.map}<span>${esc(place)}</span></div></div>` : ''}
+      <label>${soloOn() ? tr('Was sollst du hier tun?', 'What should you do here?') : tr('Was soll ' + esc(other().name) + ' hier tun?', 'What should ' + esc(other().name) + ' do here?')}<textarea id="qd" maxlength="300" placeholder="${tr('Milch, Eier und etwas Obst. Danke!', 'Milk, eggs and some fruit. Thanks!')}"></textarea></label>
+      <div style="display:flex;flex-direction:column;gap:6px"><span style="font-weight:600;font-size:14px;color:var(--muted)">${tr('Symbol auf der Karte', 'Icon on the map')}</span>
         <div class="iconpick" id="iconpick">${iconPickHTML('', 'heart')}</div></div>
-      <label>Belohnung in Credits
+      <label>${tr('Belohnung in Credits', 'Reward in credits')}
         <input type="number" id="qr" min="5" max="1000" step="5" value="50" inputmode="numeric" required>
       </label>
       <div class="chips" id="reward-chips">${[25, 50, 100, 200].map(n => `<button type="button" data-a="reward" data-v="${n}" class="${n === 50 ? 'on' : ''}">${n}</button>`).join('')}</div>
-      <div class="row2"><button type="button" class="btn ghost" data-a="close-sheet">Abbrechen</button><button type="submit" class="btn primary">Quest senden</button></div>
+      <div class="row2"><button type="button" class="btn ghost" data-a="close-sheet">${tr('Abbrechen', 'Cancel')}</button><button type="submit" class="btn primary">${tr('Quest senden', 'Send quest')}</button></div>
     </form>`);
   setTimeout(() => $('#qt') && $('#qt').focus(), 50);
 }
@@ -893,26 +925,28 @@ const actions = {
   'self-done': el => run(async () => {
     const q = S.quests.find(x => x.id === el.dataset.id); if (!q) return;
     await db(sb.from('quests').update({status:'done', done_at:new Date().toISOString()}).eq('id', q.id));
-    await logAct(`${S.me.name} hat „${q.title}“ erledigt (+${q.reward} Credits).`);
+    await logAct(tr(`${S.me.name} hat „${q.title}“ erledigt (+${q.reward} Credits).`, `${S.me.name} completed “${q.title}” (+${q.reward} credits).`));
     hideCard(); await refresh(); toast(`+${q.reward} Credits`);
   }),
-  mode: el => { soloPref = el.dataset.v === 'solo'; try { localStorage.setItem('sq-solo', soloPref ? '1' : '0'); } catch (e) {} closeSheet(); hideCard(); renderAll(); toast(soloPref ? 'Solo-Modus an' : 'Modus mit Partner'); },
+  lang: el => { try { localStorage.setItem('sq-lang', el.dataset.v); } catch (e) {} location.reload(); },
+  mode: el => { soloPref = el.dataset.v === 'solo'; try { localStorage.setItem('sq-solo', soloPref ? '1' : '0'); } catch (e) {} closeSheet(); hideCard(); renderAll(); toast(soloPref ? tr('Solo-Modus an', 'Solo mode on') : tr('Modus mit Partner', 'Partner mode')); },
   layers: () => $('#layerMenu').classList.toggle('show'),
   base: el => { setBase(el.dataset.v); $('#layerMenu').classList.remove('show'); },
-  settings: () => { openSheet(`<h2>Einstellungen</h2>
-    ${sheetTip('settings', 'Hier änderst du deinen Namen, den Modus (mit Partner oder Solo), schaltest Benachrichtigungen ein und speicherst Orte wie „Zuhause“. Mit dem Einladungscode kommt dein Partner dazu.')}
+  settings: () => { openSheet(`<h2>${tr('Einstellungen', 'Settings')}</h2>
+    ${sheetTip('settings', tr('Hier änderst du deinen Namen, den Modus (mit Partner oder Solo), schaltest Benachrichtigungen ein und speicherst Orte wie „Zuhause“. Mit dem Einladungscode kommt dein Partner dazu.', 'Here you change your name and mode (with partner or solo), turn on notifications and save places like “Home”. Your partner joins with the invite code.'))}
     <form id="f-settings" style="display:flex;flex-direction:column;gap:14px">
-      <label>Dein Name<input type="text" id="n1" maxlength="20" value="${esc(S.me.name)}" required></label>
-      <div style="display:flex;flex-direction:column;gap:8px"><span style="font-weight:600;font-size:14px;color:var(--muted)">Modus</span>
-        <div class="chips"><button type="button" data-a="mode" data-v="duo" class="${soloOn() ? '' : 'on'}" ${S.partner ? '' : 'disabled'}>Mit Partner</button><button type="button" data-a="mode" data-v="solo" class="${soloOn() ? 'on' : ''}">Solo</button></div>
-        <p>${S.partner ? 'Im Solo-Modus gibst du dir Quests und Belohnungen selbst.' : 'Ohne Partner läuft die App im Solo-Modus. Quests und Belohnungen gehen an dich selbst.'}</p></div>
+      <label>${tr('Dein Name', 'Your name')}<input type="text" id="n1" maxlength="20" value="${esc(S.me.name)}" required></label>
+      <div style="display:flex;flex-direction:column;gap:8px"><span style="font-weight:600;font-size:14px;color:var(--muted)">${tr('Modus', 'Mode')}</span>
+        <div class="chips"><button type="button" data-a="mode" data-v="duo" class="${soloOn() ? '' : 'on'}" ${S.partner ? '' : 'disabled'}>${tr('Mit Partner', 'With partner')}</button><button type="button" data-a="mode" data-v="solo" class="${soloOn() ? 'on' : ''}">Solo</button></div>
+        <p>${S.partner ? tr('Im Solo-Modus gibst du dir Quests und Belohnungen selbst.', 'In solo mode you give yourself quests and rewards.') : tr('Ohne Partner läuft die App im Solo-Modus. Quests und Belohnungen gehen an dich selbst.', 'Without a partner the app runs in solo mode. Quests and rewards go to yourself.')}</p></div>
+      <div style="display:flex;flex-direction:column;gap:8px"><span style="font-weight:600;font-size:14px;color:var(--muted)">${tr('Sprache', 'Language')}</span><div class="chips">${Object.entries(LANGS).map(([k, n]) => `<button type="button" data-a="lang" data-v="${k}" class="${k === LANG ? 'on' : ''}">${n}</button>`).join('')}</div></div>
       <div id="pushBox" style="display:flex;flex-direction:column;gap:4px"></div>
       ${placesHTML()}
       ${inviteHTML()}
-      <button type="submit" class="btn primary">Speichern</button>
-      <button type="button" class="btn ghost" data-a="tour-again">Einführung nochmal ansehen</button>
-      <button type="button" class="btn ghost danger" data-a="logout">Abmelden</button>
-      <button type="button" class="btn ghost" data-a="close-sheet">Schließen</button>
+      <button type="submit" class="btn primary">${tr('Speichern', 'Save')}</button>
+      <button type="button" class="btn ghost" data-a="tour-again">${tr('Einführung nochmal ansehen', 'Watch the introduction again')}</button>
+      <button type="button" class="btn ghost danger" data-a="logout">${tr('Abmelden', 'Log out')}</button>
+      <button type="button" class="btn ghost" data-a="close-sheet">${tr('Schließen', 'Close')}</button>
     </form>`); renderPushBox(); },
   logout: () => run(async () => { closeSheet(); await disablePush().catch(() => {}); await sb.auth.signOut(); location.reload(); }),
   new: startPlacing,
@@ -931,7 +965,7 @@ const actions = {
     setView('map'); setTimeout(() => { map.setView([q.lat, q.lng], Math.max(map.getZoom(), 16)); showCard(q.id); }, 80);
   },
   locate: () => {
-    toast('Standort wird ermittelt …');
+    toast(tr('Standort wird ermittelt …', 'Finding your location …'));
     getPosition(10000).then(ok => {
       if (!ok) { toast(locMessage().slice(0, 70)); if ($('#q').value.trim().length >= 2) doSearch($('#q').value.trim(), false); return; }
       map.setView(userPos, 16); renderAll();
@@ -940,79 +974,79 @@ const actions = {
   },
   'use-center': () => {
     const c = map.getCenter(); setUserPos(c.lat, c.lng); renderAll();
-    toast('Kartenmitte ist jetzt dein Standort');
+    toast(tr('Kartenmitte ist jetzt dein Standort', 'Map center is now your location'));
     if ($('#q').value.trim().length >= 2) doSearch($('#q').value.trim(), false);
   },
   finish: el => {
     finishId = el.dataset.id;
     const q = S.quests.find(x => x.id === finishId); if (!q) return;
     openSheet(`<h2>${esc(q.title)}</h2>
-      <p>Schick ${esc(U(q.from_user).name)} einen Beweis. Das Foto ist optional.</p>
+      <p>${tr(`Schick ${esc(U(q.from_user).name)} einen Beweis. Das Foto ist optional.`, `Send ${esc(U(q.from_user).name)} some proof. The photo is optional.`)}</p>
       <form id="f-finish" style="display:flex;flex-direction:column;gap:14px">
-        <label>Foto<input type="file" id="proof" accept="image/*"></label>
-        <img class="preview" id="preview" alt="Vorschau">
-        <label>Nachricht<textarea id="fnote" maxlength="200" placeholder="Hier ist dein Kaffee."></textarea></label>
-        <div class="row2"><button type="button" class="btn ghost" data-a="close-sheet">Abbrechen</button><button type="submit" class="btn primary">Abschicken</button></div>
+        <label>${tr('Foto', 'Photo')}<input type="file" id="proof" accept="image/*"></label>
+        <img class="preview" id="preview" alt="${tr('Vorschau', 'Preview')}">
+        <label>${tr('Nachricht', 'Message')}<textarea id="fnote" maxlength="200" placeholder="${tr('Hier ist dein Kaffee.', 'Here is your coffee.')}"></textarea></label>
+        <div class="row2"><button type="button" class="btn ghost" data-a="close-sheet">${tr('Abbrechen', 'Cancel')}</button><button type="submit" class="btn primary">${tr('Abschicken', 'Send')}</button></div>
       </form>`);
   },
   confirm: el => run(async () => {
     const q = S.quests.find(x => x.id === el.dataset.id); if (!q) return;
     await db(sb.from('quests').update({status:'done', done_at:new Date().toISOString()}).eq('id', q.id));
-    await logAct(`${S.me.name} bestätigt „${q.title}“. ${U(q.to_user).name} bekommt ${q.reward} Credits.`);
-    hideCard(); await refresh(); toast(`+${q.reward} Credits für ${U(q.to_user).name}`);
+    await logAct(tr(`${S.me.name} bestätigt „${q.title}“. ${U(q.to_user).name} bekommt ${q.reward} Credits.`, `${S.me.name} confirmed “${q.title}”. ${U(q.to_user).name} gets ${q.reward} credits.`));
+    hideCard(); await refresh(); toast(tr(`+${q.reward} Credits für ${U(q.to_user).name}`, `+${q.reward} credits for ${U(q.to_user).name}`));
   }),
   reject: el => run(async () => {
     const q = S.quests.find(x => x.id === el.dataset.id); if (!q) return;
     await db(sb.from('quests').update({status:'open', proof:null, note:null}).eq('id', q.id));
-    await logAct(`${S.me.name} schickt „${q.title}“ zurück.`);
-    hideCard(); await refresh(); toast('Quest wieder offen');
+    await logAct(tr(`${S.me.name} schickt „${q.title}“ zurück.`, `${S.me.name} sent “${q.title}” back.`));
+    hideCard(); await refresh(); toast(tr('Quest wieder offen', 'Quest reopened'));
   }),
   'del-q': el => run(async () => {
     await db(sb.from('quests').delete().eq('id', el.dataset.id));
-    hideCard(); await refresh(); toast('Quest gelöscht');
+    hideCard(); await refresh(); toast(tr('Quest gelöscht', 'Quest deleted'));
   }),
   buy: el => run(async () => {
     const x = S.offers.find(o => o.id === el.dataset.id); if (!x) return;
-    if (credits(S.me.id) < x.cost) return toast('Nicht genug Credits');
+    if (credits(S.me.id) < x.cost) return toast(tr('Nicht genug Credits', 'Not enough credits'));
     await db(sb.from('wallet').insert({couple_id:S.couple, offer_id:x.id, title:x.title, owner:x.owner, buyer:S.me.id, cost:x.cost}));
-    await logAct(`${S.me.name} kauft „${x.title}“ für ${x.cost} Credits.`);
-    await refresh(); toast('Coupon gekauft');
+    await logAct(tr(`${S.me.name} kauft „${x.title}“ für ${x.cost} Credits.`, `${S.me.name} bought “${x.title}” for ${x.cost} credits.`));
+    await refresh(); toast(tr('Coupon gekauft', 'Coupon bought'));
   }),
   redeem: el => run(async () => {
     const c = S.wallet.find(w => w.id === el.dataset.id); if (!c) return;
     const now = new Date().toISOString();
     await db(sb.from('wallet').update(c.owner === c.buyer ? {redeemed_at:now, delivered_at:now} : {redeemed_at:now}).eq('id', c.id));
-    await logAct(`${S.me.name} löst „${c.title}“ ein.`);
-    await refresh(); toast(c.owner === c.buyer ? 'Gönn dir!' : `${U(c.owner).name} wird benachrichtigt`);
+    await logAct(tr(`${S.me.name} löst „${c.title}“ ein.`, `${S.me.name} redeemed “${c.title}”.`));
+    await refresh(); toast(c.owner === c.buyer ? tr('Gönn dir!', 'Enjoy!') : tr(`${U(c.owner).name} wird benachrichtigt`, `${U(c.owner).name} will be notified`));
   }),
   deliver: el => run(async () => {
     const c = S.wallet.find(w => w.id === el.dataset.id); if (!c) return;
     await db(sb.from('wallet').update({delivered_at:new Date().toISOString()}).eq('id', c.id));
-    await logAct(`${S.me.name} hat „${c.title}“ geliefert.`);
-    await refresh(); toast('Erledigt');
+    await logAct(tr(`${S.me.name} hat „${c.title}“ geliefert.`, `${S.me.name} delivered “${c.title}”.`));
+    await refresh(); toast(tr('Erledigt', 'Done'));
   }),
   'del-offer': el => run(async () => { await db(sb.from('offers').delete().eq('id', el.dataset.id)); await refresh(); }),
   'new-gift': () => {
     if (!S.partner) return;
     const bal = credits(S.me.id), n = esc(S.partner.name);
-    if (!S.giftsOk) return toast('Geschenke sind noch nicht eingerichtet. Das SQL fehlt noch.');
-    if (bal < 1) return openSheet(`<h2>Credits schenken</h2><p>Du hast gerade keine Credits zum Verschenken. Erledige erst ein paar Quests, dann kannst du ${n} etwas zukommen lassen.</p><button type="button" class="btn ghost block" data-a="close-sheet">Schließen</button>`);
-    openSheet(`<h2>Credits an ${n} schenken</h2>${sheetTip('gform', `Sag Danke, ohne dafür eine Quest anzulegen. Die Credits gehen von deinem Guthaben an ${n}. Für die Stufe zählen sie nicht, die kommt nur von erledigten Quests.`)}
+    if (!S.giftsOk) return toast(tr('Geschenke sind noch nicht eingerichtet. Das SQL fehlt noch.', 'Gifts are not set up yet. The SQL is missing.'));
+    if (bal < 1) return openSheet(`<h2>${tr('Credits schenken', 'Gift credits')}</h2><p>${tr(`Du hast gerade keine Credits zum Verschenken. Erledige erst ein paar Quests, dann kannst du ${n} etwas zukommen lassen.`, `You have no credits to give right now. Complete a few quests first, then you can send ${n} something.`)}</p><button type="button" class="btn ghost block" data-a="close-sheet">${tr('Schließen', 'Close')}</button>`);
+    openSheet(`<h2>${tr(`Credits an ${n} schenken`, `Gift credits to ${n}`)}</h2>${sheetTip('gform', tr(`Sag Danke, ohne dafür eine Quest anzulegen. Die Credits gehen von deinem Guthaben an ${n}. Für die Stufe zählen sie nicht, die kommt nur von erledigten Quests.`, `Say thanks without creating a quest. The credits come out of your balance and go to ${n}. They do not count towards the level, which only comes from completed quests.`))}
       <form id="f-gift" style="display:flex;flex-direction:column;gap:14px">
-        <p>Dein Guthaben: <b style="color:var(--mint)">${bal} Credits</b></p>
+        <p>${tr('Dein Guthaben:', 'Your balance:')} <b style="color:var(--mint)">${bal} Credits</b></p>
         <div class="chips">${[10, 25, 50, 100].filter(v => v <= bal).map(v => `<button type="button" data-a="gift-amt" data-v="${v}">${v}</button>`).join('')}</div>
-        <label>Betrag in Credits<input type="number" id="ga" min="1" max="${Math.min(1000, bal)}" step="1" value="${Math.min(25, bal)}" inputmode="numeric" required></label>
-        <label>Wofür? (optional)<input type="text" id="gn" maxlength="80" placeholder="Danke fürs Kochen" autocomplete="off"></label>
-        <div class="row2"><button type="button" class="btn ghost" data-a="close-sheet">Abbrechen</button><button type="submit" class="btn primary">Schenken</button></div>
+        <label>${tr('Betrag in Credits', 'Amount in credits')}<input type="number" id="ga" min="1" max="${Math.min(1000, bal)}" step="1" value="${Math.min(25, bal)}" inputmode="numeric" required></label>
+        <label>${tr('Wofür? (optional)', 'What for? (optional)')}<input type="text" id="gn" maxlength="80" placeholder="${tr('Danke fürs Kochen', 'Thanks for cooking')}" autocomplete="off"></label>
+        <div class="row2"><button type="button" class="btn ghost" data-a="close-sheet">${tr('Abbrechen', 'Cancel')}</button><button type="submit" class="btn primary">${tr('Schenken', 'Gift')}</button></div>
       </form>`);
   },
   'gift-amt': el => { $('#ga').value = el.dataset.v; document.querySelectorAll('[data-a=gift-amt]').forEach(b => b.classList.toggle('on', b === el)); },
-  'new-offer': () => openSheet(`<h2>${soloOn() ? 'Neue Belohnung' : 'Neues Angebot'}</h2>${sheetTip('oform', soloOn() ? 'Lege etwas fest, das du dir mit deinen Credits gönnst, zum Beispiel „Eis essen gehen“.' : 'Biete etwas an, das dein Partner mit Credits kaufen kann, zum Beispiel eine Massage. Wenn er es einlöst, bekommst du eine Meldung.')}
+  'new-offer': () => openSheet(`<h2>${soloOn() ? tr('Neue Belohnung', 'New reward') : tr('Neues Angebot', 'New offer')}</h2>${sheetTip('oform', soloOn() ? tr('Lege etwas fest, das du dir mit deinen Credits gönnst, zum Beispiel „Eis essen gehen“.', 'Set something you treat yourself to with your credits, for example “Go for ice cream”.') : tr('Biete etwas an, das dein Partner mit Credits kaufen kann, zum Beispiel eine Massage. Wenn er es einlöst, bekommst du eine Meldung.', 'Offer something your partner can buy with credits, for example a massage. When they redeem it, you get a notification.'))}
     <form id="f-offer" style="display:flex;flex-direction:column;gap:14px">
-      <label>Titel<input type="text" id="ot" maxlength="60" placeholder="${soloOn() ? 'Eis essen gehen' : 'Massage (30 Min)'}" required autocomplete="off"></label>
-      <label>Beschreibung<textarea id="od" maxlength="200"></textarea></label>
-      <label>Preis in Credits<input type="number" id="oc" min="5" max="2000" step="5" value="100" inputmode="numeric" required></label>
-      <div class="row2"><button type="button" class="btn ghost" data-a="close-sheet">Abbrechen</button><button type="submit" class="btn primary">${soloOn() ? 'Anlegen' : 'Anbieten'}</button></div>
+      <label>${tr('Titel', 'Title')}<input type="text" id="ot" maxlength="60" placeholder="${soloOn() ? tr('Eis essen gehen', 'Go for ice cream') : tr('Massage (30 Min)', 'Massage (30 min)')}" required autocomplete="off"></label>
+      <label>${tr('Beschreibung', 'Description')}<textarea id="od" maxlength="200"></textarea></label>
+      <label>${tr('Preis in Credits', 'Price in credits')}<input type="number" id="oc" min="5" max="2000" step="5" value="100" inputmode="numeric" required></label>
+      <div class="row2"><button type="button" class="btn ghost" data-a="close-sheet">${tr('Abbrechen', 'Cancel')}</button><button type="submit" class="btn primary">${soloOn() ? tr('Anlegen', 'Create') : tr('Anbieten', 'Offer')}</button></div>
     </form>`)
 };
 
@@ -1043,64 +1077,64 @@ document.addEventListener('submit', e => {
     // Neue Spalten fehlen noch in der Datenbank: ohne sie speichern, der Ort kommt dann in die Beschreibung
     for (let n = 0; res.error && n < 2; n++) {
       const msg = res.error.message || '';
-      if (/place/i.test(msg) && row.place) { row.descr = (`Ort: ${row.place}\n` + row.descr).slice(0, 300); delete row.place; }
+      if (/place/i.test(msg) && row.place) { row.descr = (`${tr('Ort', 'Place')}: ${row.place}\n` + row.descr).slice(0, 300); delete row.place; }
       else if (/icon/i.test(msg) && row.icon) delete row.icon;
       else break;
       res = await sb.from('quests').insert(row);
     }
     if (res.error) throw res.error;
-    await logAct(solo ? `${S.me.name} nimmt sich „${title}“ vor.` : `${S.me.name} schickt ${S.partner.name} auf „${title}“.`);
-    closeSheet(); clearSearch(); await refresh(); toast(solo ? 'Quest angelegt' : `Quest an ${S.partner.name} gesendet`);
+    await logAct(solo ? tr(`${S.me.name} nimmt sich „${title}“ vor.`, `${S.me.name} takes on “${title}”.`) : tr(`${S.me.name} schickt ${S.partner.name} auf „${title}“.`, `${S.me.name} sends ${S.partner.name} on “${title}”.`));
+    closeSheet(); clearSearch(); await refresh(); toast(solo ? tr('Quest angelegt', 'Quest created') : tr(`Quest an ${S.partner.name} gesendet`, `Quest sent to ${S.partner.name}`));
   });
   else if (id === 'f-finish') run(async () => {
     const q = S.quests.find(x => x.id === finishId); if (!q) return;
     await db(sb.from('quests').update({status:'pending', proof:proofData, note:$('#fnote').value.trim() || null}).eq('id', q.id));
-    await logAct(`${S.me.name} meldet „${q.title}“ als erledigt.`);
-    closeSheet(); hideCard(); await refresh(); toast(`${U(q.from_user).name} muss noch bestätigen`);
+    await logAct(tr(`${S.me.name} meldet „${q.title}“ als erledigt.`, `${S.me.name} reports “${q.title}” as done.`));
+    closeSheet(); hideCard(); await refresh(); toast(tr(`${U(q.from_user).name} muss noch bestätigen`, `${U(q.from_user).name} still has to confirm`));
   });
   else if (id === 'f-offer') run(async () => {
     const title = $('#ot').value.trim(); if (!title) return;
     await db(sb.from('offers').insert({couple_id:S.couple, owner:S.me.id, title, descr:$('#od').value.trim(), cost:Math.max(5, parseInt($('#oc').value, 10) || 100)}));
-    await logAct(soloOn() ? `${S.me.name} legt „${title}“ als Belohnung an.` : `${S.me.name} bietet „${title}“ an.`);
-    closeSheet(); await refresh(); toast(soloOn() ? 'Belohnung angelegt' : 'Angebot ist im Shop');
+    await logAct(soloOn() ? tr(`${S.me.name} legt „${title}“ als Belohnung an.`, `${S.me.name} adds “${title}” as a reward.`) : tr(`${S.me.name} bietet „${title}“ an.`, `${S.me.name} offers “${title}”.`));
+    closeSheet(); await refresh(); toast(soloOn() ? tr('Belohnung angelegt', 'Reward created') : tr('Angebot ist im Shop', 'Offer is in the shop'));
   });
   else if (id === 'f-settings') run(async () => {
     const name = $('#n1').value.trim(); if (!name) return;
     await db(sb.from('members').update({name}).eq('user_id', S.me.id));
-    closeSheet(); await refresh(); toast('Gespeichert');
+    closeSheet(); await refresh(); toast(tr('Gespeichert', 'Saved'));
   });
 });
 
 /* ---------- Anmelden ---------- */
 function inviteHTML() {
-  return `<div class="invite"><p>Einladungscode zum Mitspielen</p><b>${esc(S.code)}</b><p>Wer mitspielen will, gibt diesen Code nach der Anmeldung ein.</p></div>`;
+  return `<div class="invite"><p>${tr('Einladungscode zum Mitspielen', 'Invite code to play along')}</p><b>${esc(S.code)}</b><p>${tr('Wer mitspielen will, gibt diesen Code nach der Anmeldung ein.', 'Whoever wants to join enters this code after signing in.')}</p></div>`;
 }
 function showAuth(step, msg) {
   const a = $('#auth'); a.classList.add('show');
   const head = `<h1>Side <span>Quests</span></h1>`;
   if (step === 'couple') {
     a.innerHTML = `<div class="box">${head}
-      <p>Fast geschafft. Einer von euch erstellt das Paar, der andere tritt mit dem Code bei.</p>
-      <form id="f-create"><label>Dein Name<input type="text" id="cn" maxlength="20" required autocomplete="given-name"></label>
-        <button class="btn primary block" type="submit">Neues Paar erstellen</button></form>
-      <p style="text-align:center">oder</p>
-      <form id="f-join"><label>Dein Name<input type="text" id="jn" maxlength="20" required autocomplete="given-name"></label>
-        <label>Einladungscode<input type="text" id="jc" maxlength="6" required autocapitalize="characters" autocomplete="off" placeholder="A1B2C3"></label>
-        <button class="btn mint block" type="submit">Mit Code beitreten</button></form>
+      <p>${tr('Fast geschafft. Einer von euch erstellt das Paar, der andere tritt mit dem Code bei.', 'Almost there. One of you creates the couple, the other joins with the code.')}</p>
+      <form id="f-create"><label>${tr('Dein Name', 'Your name')}<input type="text" id="cn" maxlength="20" required autocomplete="given-name"></label>
+        <button class="btn primary block" type="submit">${tr('Neues Paar erstellen', 'Create a new couple')}</button></form>
+      <p style="text-align:center">${tr('oder', 'or')}</p>
+      <form id="f-join"><label>${tr('Dein Name', 'Your name')}<input type="text" id="jn" maxlength="20" required autocomplete="given-name"></label>
+        <label>${tr('Einladungscode', 'Invite code')}<input type="text" id="jc" maxlength="6" required autocapitalize="characters" autocomplete="off" placeholder="A1B2C3"></label>
+        <button class="btn mint block" type="submit">${tr('Mit Code beitreten', 'Join with code')}</button></form>
       <div class="err" id="aerr">${esc(msg || '')}</div>
-      <button class="link" data-a="logout">Abmelden</button></div>`;
+      <button class="link" data-a="logout">${tr('Abmelden', 'Log out')}</button></div>`;
     return;
   }
   const signup = step === 'signup';
   a.innerHTML = `<div class="box">${head}
-    <p>${signup ? 'Erstelle dein Konto.' : 'Melde dich an.'} Ihr braucht beide ein eigenes Konto.</p>
+    <p>${signup ? tr('Erstelle dein Konto.', 'Create your account.') : tr('Melde dich an.', 'Log in.')} ${tr('Ihr braucht beide ein eigenes Konto.', 'You each need your own account.')}</p>
     <form id="${signup ? 'f-signup' : 'f-login'}">
-      <label>E-Mail<input type="email" id="ae" required autocomplete="email"></label>
-      <label>Passwort${signup ? ' (mindestens 8 Zeichen)' : ''}<input type="password" id="ap" required minlength="8" autocomplete="${signup ? 'new-password' : 'current-password'}"></label>
-      <button class="btn primary block" type="submit">${signup ? 'Konto erstellen' : 'Anmelden'}</button>
+      <label>${tr('E-Mail', 'Email')}<input type="email" id="ae" required autocomplete="email"></label>
+      <label>${tr('Passwort', 'Password')}${signup ? tr(' (mindestens 8 Zeichen)', ' (at least 8 characters)') : ''}<input type="password" id="ap" required minlength="8" autocomplete="${signup ? 'new-password' : 'current-password'}"></label>
+      <button class="btn primary block" type="submit">${signup ? tr('Konto erstellen', 'Create account') : tr('Anmelden', 'Log in')}</button>
     </form>
     <div class="err" id="aerr">${esc(msg || '')}</div>
-    <button class="link" data-a="auth-switch" data-v="${signup ? 'login' : 'signup'}">${signup ? 'Ich habe schon ein Konto' : 'Neu hier? Konto erstellen'}</button></div>`;
+    <button class="link" data-a="auth-switch" data-v="${signup ? 'login' : 'signup'}">${signup ? tr('Ich habe schon ein Konto', 'I already have an account') : tr('Neu hier? Konto erstellen', 'New here? Create an account')}</button></div>`;
 }
 actions['auth-switch'] = el => showAuth(el.dataset.v);
 
@@ -1109,11 +1143,11 @@ document.addEventListener('submit', e => {
   run(async () => {
     const amt = parseInt($('#ga').value, 10), note = $('#gn').value.trim();
     if (!S.partner || !(amt >= 1)) return;
-    if (amt > credits(S.me.id)) return toast('Nicht genug Credits');
+    if (amt > credits(S.me.id)) return toast(tr('Nicht genug Credits', 'Not enough credits'));
     try { await db(sb.rpc('send_gift', {p_to:S.partner.id, p_amount:amt, p_note:note || null})); }
-    catch (er) { throw /send_gift|schema cache/i.test(er.message || '') ? new Error('Geschenke sind noch nicht eingerichtet. Das SQL fehlt noch.') : er; }
-    await logAct(`${S.me.name} schenkt ${S.partner.name} ${amt} Credits${note ? `: „${note}“` : ''}.`).catch(() => {});
-    closeSheet(); await refresh(); toast(`${amt} Credits an ${S.partner.name} geschickt`);
+    catch (er) { throw /send_gift|schema cache/i.test(er.message || '') ? new Error(tr('Geschenke sind noch nicht eingerichtet. Das SQL fehlt noch.', 'Gifts are not set up yet. The SQL is missing.')) : er; }
+    await logAct(tr(`${S.me.name} schenkt ${S.partner.name} ${amt} Credits${note ? `: „${note}“` : ''}.`, `${S.me.name} gifts ${S.partner.name} ${amt} credits${note ? `: “${note}”` : ''}.`)).catch(() => {});
+    closeSheet(); await refresh(); toast(tr(`${amt} Credits an ${S.partner.name} geschickt`, `${amt} credits sent to ${S.partner.name}`));
   });
 });
 document.addEventListener('submit', async e => {
@@ -1124,10 +1158,10 @@ document.addEventListener('submit', async e => {
       if (id === 'f-signup') {
         const {data, error} = await sb.auth.signUp({email, password});
         if (error) return err(error.message);
-        if (!data.session) return showAuth('login', 'Bestätige zuerst den Link in deiner E-Mail, dann melde dich an.');
+        if (!data.session) return showAuth('login', tr('Bestätige zuerst den Link in deiner E-Mail, dann melde dich an.', 'Confirm the link in your email first, then log in.'));
       } else {
         const {error} = await sb.auth.signInWithPassword({email, password});
-        if (error) return err('E-Mail oder Passwort stimmt nicht.');
+        if (error) return err(tr('E-Mail oder Passwort stimmt nicht.', 'Email or password is incorrect.'));
       }
       await enter();
     } else if (id === 'f-create') {
@@ -1136,10 +1170,10 @@ document.addEventListener('submit', async e => {
       await enter();
     } else if (id === 'f-join') {
       const {error} = await sb.rpc('join_couple', {p_code:$('#jc').value.trim(), p_name:$('#jn').value.trim()});
-      if (error) return err(error.message === 'code not found' ? 'Diesen Code gibt es nicht.' : error.message === 'couple is full' ? 'Dieses Paar ist schon voll.' : error.message);
+      if (error) return err(error.message === 'code not found' ? tr('Diesen Code gibt es nicht.', 'This code does not exist.') : error.message === 'couple is full' ? tr('Dieses Paar ist schon voll.', 'This couple is already full.') : error.message);
       await enter();
     }
-  } catch (x) { err('Keine Verbindung. Versuch es nochmal.'); }
+  } catch (x) { err(tr('Keine Verbindung. Versuch es nochmal.', 'No connection. Please try again.')); }
 });
 
 async function enter() {
@@ -1157,7 +1191,7 @@ async function enter() {
 /* ---------- Ortssuche (Photon, basiert auf OpenStreetMap) ---------- */
 const resultLayer = L.layerGroup().addTo(map);
 let results = [], pickedIdx = -1, searchTimer = null, searchSeq = 0, searched = false;
-const fmtDist = (m) => m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toLocaleString('de-DE', {maximumFractionDigits:1})} km`;
+const fmtDist = (m) => m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toLocaleString(LOC, {maximumFractionDigits:1})} km`;
 function metersBetween(a, b) {
   const R = 6371000, rad = Math.PI / 180, dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
   const x = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
@@ -1178,10 +1212,10 @@ function drawResultPins() {
 }
 function renderResults() {
   const el = $('#results');
-  if (!results.length) { el.innerHTML = searched ? '<p class="res-none">Nichts gefunden. Versuch einen anderen Namen oder eine Adresse.</p>' : ''; setResultsOpen(searched); return; }
+  if (!results.length) { el.innerHTML = searched ? `<p class="res-none">${tr('Nichts gefunden. Versuch einen anderen Namen oder eine Adresse.', 'Nothing found. Try another name or an address.')}</p>` : ''; setResultsOpen(searched); return; }
   const c = userPos || map.getCenter();
-  const note = userPos ? '' : `<p class="res-note">${esc(locMessage())} Bis dahin zählt die Entfernung ab der Kartenmitte.<br><button class="link" data-a="locate" style="padding:6px 0">Nochmal versuchen</button> <button class="link" data-a="use-center" style="padding:6px 0 6px 12px">Kartenmitte als Standort</button></p>`;
-  el.innerHTML = note + results.map((r, i) => `<button class="res" role="option" data-a="pick" data-i="${i}"><span><b>${esc(r.name)}${r.saved ? '<span class="saved-tag">Gespeichert</span>' : ''}</b><small>${esc(r.sub)}</small></span><span class="d">${fmtDist(metersBetween(c, r))}</span></button>`).join('') + (searchFoot ? `<p class="res-foot">${esc(searchFoot)}</p>` : '');
+  const note = userPos ? '' : `<p class="res-note">${esc(locMessage())} ${tr('Bis dahin zählt die Entfernung ab der Kartenmitte.', 'Until then, distances count from the map center.')}<br><button class="link" data-a="locate" style="padding:6px 0">${tr('Nochmal versuchen', 'Try again')}</button> <button class="link" data-a="use-center" style="padding:6px 0 6px 12px">${tr('Kartenmitte als Standort', 'Use map center as location')}</button></p>`;
+  el.innerHTML = note + results.map((r, i) => `<button class="res" role="option" data-a="pick" data-i="${i}"><span><b>${esc(r.name)}${r.saved ? `<span class="saved-tag">${tr('Gespeichert', 'Saved')}</span>` : ''}</b><small>${esc(r.sub)}</small></span><span class="d">${fmtDist(metersBetween(c, r))}</span></button>`).join('') + (searchFoot ? `<p class="res-foot">${esc(searchFoot)}</p>` : '');
   setResultsOpen(true);
 }
 async function getJSON(url, ms = 8000) {
@@ -1221,26 +1255,26 @@ async function searchNearby(text, c) {
 const boxAround = (c, d) => ({minLon:c.lng - d * 1.6, minLat:c.lat - d, maxLon:c.lng + d * 1.6, maxLat:c.lat + d});
 async function searchPhoton(text, c) {
   const b = boxAround(c, .1);
-  const base = `https://photon.komoot.io/api/?q=${encodeURIComponent(text)}&lat=${c.lat}&lon=${c.lng}&limit=30`;
+  const base = `https://photon.komoot.io/api/?q=${encodeURIComponent(text)}&lat=${c.lat}&lon=${c.lng}&limit=30&lang=${LANG}`;
   let j = await getJSON(base + `&bbox=${b.minLon},${b.minLat},${b.maxLon},${b.maxLat}`, 4000);
   if (!(j.features || []).length) j = await getJSON(base, 4000);
   return (j.features || []).map(f => {
     const p = f.properties || {};
     const street = [p.street, p.housenumber].filter(Boolean).join(' ');
-    return {name:p.name || street || p.city || 'Ort', sub:[p.name ? street : '', [p.postcode, p.city || p.district].filter(Boolean).join(' ')].filter(Boolean).join(', '),
+    return {name:p.name || street || p.city || tr('Ort', 'Place'), sub:[p.name ? street : '', [p.postcode, p.city || p.district].filter(Boolean).join(' ')].filter(Boolean).join(', '),
             lat:f.geometry.coordinates[1], lng:f.geometry.coordinates[0]};
   });
 }
 const kmBox = (c, km) => { const dLat = km / 111, dLon = km / (111 * Math.cos(c.lat * Math.PI / 180)); return {l:c.lng - dLon, t:c.lat + dLat, r:c.lng + dLon, b:c.lat - dLat}; };
 function nomMap(x) {
   const a = x.address || {}, street = [a.road, a.house_number].filter(Boolean).join(' ');
-  const name = x.name || street || (x.display_name || '').split(',')[0] || 'Ort';
+  const name = x.name || street || (x.display_name || '').split(',')[0] || tr('Ort', 'Place');
   const town = a.city || a.town || a.village || a.municipality || a.suburb;
   return {name, sub:[name === street ? '' : street, [a.postcode, town].filter(Boolean).join(' ')].filter(Boolean).join(', '), lat:parseFloat(x.lat), lng:parseFloat(x.lon)};
 }
 // Schnellster und zuverlässigster Dienst: erst kleiner Umkreis, dann größer, bis genug Treffer da sind
 async function searchNominatim(text, c) {
-  const base = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=40&accept-language=de&q=${encodeURIComponent(text)}`;
+  const base = `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=40&accept-language=${LANG}&q=${encodeURIComponent(text)}`;
   if (/\d/.test(text)) { const b = kmBox(c, 25); return (await getJSON(base + `&viewbox=${b.l},${b.t},${b.r},${b.b}`, 8000)).map(nomMap); }
   let out = [];
   for (const km of [2.5, 7, 18]) {
@@ -1288,14 +1322,17 @@ function startWatch() {
 }
 const ensureLocation = () => userPos ? Promise.resolve() : getPosition(4000);
 function locMessage() {
-  return {1:'Standort nicht freigegeben. In Safari auf „aA", dann „Website-Einstellungen", dann „Standort" auf „Erlauben" stellen. Danach hier nochmal versuchen.',
+  return tr({1:'Standort nicht freigegeben. In Safari auf „aA", dann „Website-Einstellungen", dann „Standort" auf „Erlauben" stellen. Danach hier nochmal versuchen.',
           2:'Dein iPhone findet den Standort gerade nicht. Prüfe in den Einstellungen, ob die Ortungsdienste an sind.',
-          3:'Die Ortung dauert zu lange. Versuch es nochmal oder geh kurz ans Fenster oder nach draußen.'}[locError] || 'Dein Standort ist unbekannt.';
+          3:'Die Ortung dauert zu lange. Versuch es nochmal oder geh kurz ans Fenster oder nach draußen.'}[locError] || 'Dein Standort ist unbekannt.',
+         {1:'Location not allowed. Allow location for this site in your browser settings (in iPhone Safari: tap “aA”, then Website Settings, then Location, then Allow). Then try again here.',
+          2:'Your device cannot find your location right now. Check that location services are turned on.',
+          3:'Locating takes too long. Try again, or step next to a window or outside.'}[locError] || 'Your location is unknown.');
 }
 let searchFoot = '';
 async function doSearch(text, fit, quick) {
   const seq = ++searchSeq;
-  showSearchMsg('Suche läuft …');
+  showSearchMsg(tr('Suche läuft …', 'Searching …'));
   if (!userPos) await Promise.race([ensureLocation(), new Promise(r => setTimeout(r, 2500))]);
   if (seq !== searchSeq) return;
   const c = userPos || map.getCenter();
@@ -1308,13 +1345,13 @@ async function doSearch(text, fit, quick) {
     results = dedupe(all.filter(x => isFinite(x.lat) && isFinite(x.lng)).sort((a, b) => metersBetween(c, a) - metersBetween(c, b))).slice(0, 8);
     results = savedMatches(text).concat(results.filter(x => !savedMatches(text).some(y => y.name === x.name && metersBetween(x, y) < 150))).slice(0, 10);
     searched = true; pickedIdx = -1; drawResultPins();
-    searchFoot = (pending ? 'Suche läuft noch … ' : '') + info.join(', ');
-    if (!results.length && pending) showSearchMsg('Suche läuft …'); else renderResults();
+    searchFoot = (pending ? tr('Suche läuft noch … ', 'Still searching … ') : '') + info.join(', ');
+    if (!results.length && pending) showSearchMsg(tr('Suche läuft …', 'Searching …')); else renderResults();
     if (fit && results.length && !fitted) { fitted = true; map.fitBounds(L.latLngBounds(results.map(x => [x.lat, x.lng])).pad(.3), {maxZoom:16}); }
   };
   jobs.forEach(([name, fn]) => {
     fn(text, c).then(r => { if (seq !== searchSeq) return; all = all.concat(r); info.push(`${name} ${r.length}`); })
-      .catch(e => { console.error(name, e); info.push(`${name} Fehler`); })
+      .catch(e => { console.error(name, e); info.push(`${name} ${tr('Fehler', 'error')}`); })
       .finally(() => { if (seq !== searchSeq) return; pending--; apply(); });
   });
 }
@@ -1323,8 +1360,8 @@ function pickResult(i) {
   pickedIdx = i; hideCard(); setResultsOpen(false); $('#q').blur(); drawResultPins();
   map.flyTo([r.lat, r.lng], Math.max(map.getZoom(), 16), {duration:.6});
   $('#placeCard').innerHTML = `<article class="quest by-me"><div class="q-head"><span class="avatar mint">${ICONS.map.replace('class="ic"', 'class="ic" style="width:18px;height:18px"')}</span><h3>${esc(r.name)}</h3>
-    <button class="close-x" data-a="close-place" aria-label="Schließen">${ICONS.x}</button></div>${r.sub ? `<p class="q-desc">${esc(r.sub)}</p>` : ''}
-    <div class="q-actions"><button class="btn primary" data-a="quest-here">${ICONS.plus} Quest hier anlegen</button><a class="btn ghost" target="_blank" rel="noopener" href="https://maps.apple.com/?daddr=${r.lat},${r.lng}&dirflg=w">Route</a></div></article>`;
+    <button class="close-x" data-a="close-place" aria-label="${tr('Schließen', 'Close')}">${ICONS.x}</button></div>${r.sub ? `<p class="q-desc">${esc(r.sub)}</p>` : ''}
+    <div class="q-actions"><button class="btn primary" data-a="quest-here">${ICONS.plus} ${tr('Quest hier anlegen', 'Create quest here')}</button><a class="btn ghost" target="_blank" rel="noopener" href="${routeURL(r.lat, r.lng)}">Route</a></div></article>`;
   $('#placeCard').classList.add('show');
 }
 $('#q').addEventListener('input', () => {
@@ -1366,46 +1403,46 @@ const savedMatches = text => {
 };
 let placeCands = [];
 function placesHTML() {
-  const list = (S.places || []).map(p => `<div class="prow"><span><b>${esc(p.name)}</b><small>${esc(p.address || 'Eigener Punkt')}</small></span><button type="button" class="btn ghost danger" data-a="del-place" data-id="${p.id}" aria-label="${esc(p.name)} löschen">Löschen</button></div>`).join('');
-  return `<div style="display:flex;flex-direction:column;gap:8px"><span style="font-weight:600;font-size:14px;color:var(--muted)">Gespeicherte Orte</span>
-    ${list || '<p>Speichere zum Beispiel dein Zuhause. Dann findest du es in der Suche mit einem Wort.</p>'}
-    <button type="button" class="btn" data-a="add-place">${ICONS.plus} Ort hinzufügen</button></div>`;
+  const list = (S.places || []).map(p => `<div class="prow"><span><b>${esc(p.name)}</b><small>${esc(p.address || tr('Eigener Punkt', 'Custom point'))}</small></span><button type="button" class="btn ghost danger" data-a="del-place" data-id="${p.id}" aria-label="${esc(p.name)} ${tr('löschen', 'delete')}">${tr('Löschen', 'Delete')}</button></div>`).join('');
+  return `<div style="display:flex;flex-direction:column;gap:8px"><span style="font-weight:600;font-size:14px;color:var(--muted)">${tr('Gespeicherte Orte', 'Saved places')}</span>
+    ${list || `<p>${tr('Speichere zum Beispiel dein Zuhause. Dann findest du es in der Suche mit einem Wort.', 'Save your home, for example. Then you can find it in the search with a single word.')}</p>`}
+    <button type="button" class="btn" data-a="add-place">${ICONS.plus} ${tr('Ort hinzufügen', 'Add place')}</button></div>`;
 }
 function openPlaceSheet() {
   placeCands = [];
-  openSheet(`<h2>Ort speichern</h2>
+  openSheet(`<h2>${tr('Ort speichern', 'Save place')}</h2>
     <form id="f-place" style="display:flex;flex-direction:column;gap:14px">
-      <label>Name<input type="text" id="pn" maxlength="30" value="Zuhause" required autocomplete="off"></label>
-      <label>Adresse<input type="search" id="pa" placeholder="Straße Hausnummer, Stadt" enterkeyhint="search" autocomplete="off"></label>
-      <button type="button" class="btn mint block" data-a="place-search">Adresse suchen</button>
+      <label>${tr('Name', 'Name')}<input type="text" id="pn" maxlength="30" value="${tr('Zuhause', 'Home')}" required autocomplete="off"></label>
+      <label>${tr('Adresse', 'Address')}<input type="search" id="pa" placeholder="${tr('Straße Hausnummer, Stadt', 'Street number, city')}" enterkeyhint="search" autocomplete="off"></label>
+      <button type="button" class="btn mint block" data-a="place-search">${tr('Adresse suchen', 'Search address')}</button>
       <div id="place-res" style="display:flex;flex-direction:column;gap:8px"></div>
-      <button type="button" class="btn block" data-a="place-here">Meinen aktuellen Standort nehmen</button>
-      <button type="button" class="btn ghost block" data-a="settings">Zurück</button>
+      <button type="button" class="btn block" data-a="place-here">${tr('Meinen aktuellen Standort nehmen', 'Use my current location')}</button>
+      <button type="button" class="btn ghost block" data-a="settings">${tr('Zurück', 'Back')}</button>
     </form>`);
 }
 async function savePlace(name, address, lat, lng) {
-  if (!S.placesOk) return toast('Bitte zuerst das Datenbank-Update ausführen');
+  if (!S.placesOk) return toast(tr('Bitte zuerst das Datenbank-Update ausführen', 'Please run the database update first'));
   await db(sb.from('places').insert({couple_id:S.couple, name, address, lat, lng}));
-  await refresh(); actions.settings(); toast(`${name} gespeichert`);
+  await refresh(); actions.settings(); toast(tr(`${name} gespeichert`, `${name} saved`));
 }
 actions['add-place'] = openPlaceSheet;
 actions['del-place'] = el => run(async () => { await db(sb.from('places').delete().eq('id', el.dataset.id)); await refresh(); actions.settings(); });
 actions['place-search'] = () => run(async () => {
-  const v = $('#pa').value.trim(); if (v.length < 3) return toast('Bitte eine Adresse eingeben');
+  const v = $('#pa').value.trim(); if (v.length < 3) return toast(tr('Bitte eine Adresse eingeben', 'Please enter an address'));
   const c = userPos || map.getCenter(), b = kmBox(c, 40);
-  $('#place-res').innerHTML = '<p>Suche läuft …</p>';
-  const j = await getJSON(`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=5&accept-language=de&q=${encodeURIComponent(v)}&viewbox=${b.l},${b.t},${b.r},${b.b}`, 8000);
+  $('#place-res').innerHTML = `<p>${tr('Suche läuft …', 'Searching …')}</p>`;
+  const j = await getJSON(`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=5&accept-language=${LANG}&q=${encodeURIComponent(v)}&viewbox=${b.l},${b.t},${b.r},${b.b}`, 8000);
   placeCands = j.map(nomMap).map(x => ({...x, label:[x.name === (x.sub.split(',')[0] || '') ? '' : x.name, x.sub].filter(Boolean).join(', ')}));
-  $('#place-res').innerHTML = placeCands.length ? placeCands.map((x, i) => `<button type="button" class="res" style="border:1px solid var(--line);border-radius:8px" data-a="place-save" data-i="${i}"><span><b>${esc(x.name)}</b><small>${esc(x.sub)}</small></span></button>`).join('') : '<p>Nichts gefunden. Schreib Straße, Hausnummer und Stadt.</p>';
+  $('#place-res').innerHTML = placeCands.length ? placeCands.map((x, i) => `<button type="button" class="res" style="border:1px solid var(--line);border-radius:8px" data-a="place-save" data-i="${i}"><span><b>${esc(x.name)}</b><small>${esc(x.sub)}</small></span></button>`).join('') : `<p>${tr('Nichts gefunden. Schreib Straße, Hausnummer und Stadt.', 'Nothing found. Enter street, number and city.')}</p>`;
 });
 actions['place-save'] = el => run(async () => {
   const x = placeCands[parseInt(el.dataset.i, 10)]; if (!x) return;
-  await savePlace($('#pn').value.trim() || 'Ort', x.label, x.lat, x.lng);
+  await savePlace($('#pn').value.trim() || tr('Ort', 'Place'), x.label, x.lat, x.lng);
 });
 actions['place-here'] = () => run(async () => {
-  if (!userPos) { toast('Standort wird ermittelt …'); await getPosition(8000); }
-  if (!userPos) return toast('Kein Standort. Such lieber über die Adresse.');
-  await savePlace($('#pn').value.trim() || 'Ort', 'Mein Standort beim Speichern', userPos.lat, userPos.lng);
+  if (!userPos) { toast(tr('Standort wird ermittelt …', 'Finding your location …')); await getPosition(8000); }
+  if (!userPos) return toast(tr('Kein Standort. Such lieber über die Adresse.', 'No location. Search by address instead.'));
+  await savePlace($('#pn').value.trim() || tr('Ort', 'Place'), tr('Mein Standort beim Speichern', 'My location when saving'), userPos.lat, userPos.lng);
 });
 document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'pa') { e.preventDefault(); actions['place-search'](); } });
 
@@ -1427,15 +1464,15 @@ function markTip(id) { const t = tipsSeen(); t[id] = 1; try { localStorage.setIt
 function sheetTip(id, text) {      // kleiner Hinweis oben in einem Fenster, nur beim ersten Mal
   if (!S.me || tipDone(id)) return '';
   markTip(id);
-  return `<div class="tipin"><span>${text}</span><button type="button" data-a="tip-hide">Verstanden</button></div>`;
+  return `<div class="tipin"><span>${text}</span><button type="button" data-a="tip-hide">${tr('Verstanden', 'Got it')}</button></div>`;
 }
 const TIPS = {
-  search: {target:'#search', title:'Ort suchen', text:'Tippe z. B. REWE oder eine Adresse ein und drücke Enter. Wähle einen Treffer, dann legst du dort direkt eine Quest an. Orte wie „Zuhause“ speicherst du in den Einstellungen.'},
-  newq:   {target:'#newBtn', title:'Quest anlegen', text:'Oder tippe hier und dann auf die Karte, um den Pin genau an eine Stelle zu setzen.'},
-  layers: {target:'#layerBtn', title:'Kartenstil', text:'Wechsle zwischen Nacht, Hell und Satellit. Der Knopf darunter zeigt, wo du gerade bist.'},
-  chip:   {target:'#chip', title:'Dein Profil', text:'Tippe auf deinen Namen: Dort siehst du deine Stufe, das wachsende Haus und die Punkte. Das Symbol rechts öffnet die Einstellungen.'},
-  quests: {target:null, title:'Quests', text:() => soloOn() ? 'Hier stehen deine Quests. Tippe auf „Erledigt“, wenn du eine geschafft hast, und die Credits sind sofort da.' : 'Oben stehen Quests für dich, darunter die, die du gestellt hast. Meldest du eine als erledigt (optional mit Foto), bestätigt der andere, und du bekommst die Credits.'},
-  shop:   {target:null, title:'Shop', text:() => soloOn() ? 'Hier legst du Belohnungen an und kaufst sie dir mit deinen Credits. Gekaufte findest du unter „Meine Coupons“ und löst sie dort ein.' : 'Oben kannst du Credits verschenken, als Dankeschön ohne Quest. Darunter kaufst du Angebote deines Partners und löst sie unter „Meine Coupons“ ein. Eigene Angebote legst du unten an, zum Beispiel eine Massage.'}
+  search: {target:'#search', title:tr('Ort suchen', 'Search a place'), text:tr('Tippe z. B. REWE oder eine Adresse ein und drücke Enter. Wähle einen Treffer, dann legst du dort direkt eine Quest an. Orte wie „Zuhause“ speicherst du in den Einstellungen.', 'Type e.g. a shop name or an address and press Enter. Pick a result and create a quest right there. You save places like “Home” in the settings.')},
+  newq:   {target:'#newBtn', title:tr('Quest anlegen', 'Create a quest'), text:tr('Oder tippe hier und dann auf die Karte, um den Pin genau an eine Stelle zu setzen.', 'Or tap here and then on the map to drop the pin on an exact spot.')},
+  layers: {target:'#layerBtn', title:tr('Kartenstil', 'Map style'), text:tr('Wechsle zwischen Nacht, Hell und Satellit. Der Knopf darunter zeigt, wo du gerade bist.', 'Switch between Night, Light and Satellite. The button below shows where you are.')},
+  chip:   {target:'#chip', title:tr('Dein Profil', 'Your profile'), text:tr('Tippe auf deinen Namen: Dort siehst du deine Stufe, das wachsende Haus und die Punkte. Das Symbol rechts öffnet die Einstellungen.', 'Tap your name to see your level, the growing house and your points. The icon on the right opens the settings.')},
+  quests: {target:null, title:tr('Quests', 'Quests'), text:() => soloOn() ? tr('Hier stehen deine Quests. Tippe auf „Erledigt“, wenn du eine geschafft hast, und die Credits sind sofort da.', 'Your quests are listed here. Tap “Done” when you have finished one and the credits arrive right away.') : tr('Oben stehen Quests für dich, darunter die, die du gestellt hast. Meldest du eine als erledigt (optional mit Foto), bestätigt der andere, und du bekommst die Credits.', 'Quests for you are at the top, below them the ones you set. When you report one as done (optionally with a photo), the other person confirms and you get the credits.')},
+  shop:   {target:null, title:tr('Shop', 'Shop'), text:() => soloOn() ? tr('Hier legst du Belohnungen an und kaufst sie dir mit deinen Credits. Gekaufte findest du unter „Meine Coupons“ und löst sie dort ein.', 'Create rewards here and buy them with your credits. Bought ones appear under “My coupons”, where you redeem them.') : tr('Oben kannst du Credits verschenken, als Dankeschön ohne Quest. Darunter kaufst du Angebote deines Partners und löst sie unter „Meine Coupons“ ein. Eigene Angebote legst du unten an, zum Beispiel eine Massage.', 'At the top you can gift credits as a thank-you without a quest. Below, you buy your partner’s offers and redeem them under “My coupons”. You create your own offers at the bottom, for example a massage.')}
 };
 let tipQueue = [], tipCur = null, tipTries = 0;
 const tipBlocked = () => $('#backdrop').classList.contains('show') || $('#auth').classList.contains('show') || (typeof placing !== 'undefined' && placing);
@@ -1453,7 +1490,7 @@ function nextTip() {
   if (!t || tipDone(id)) return nextTip();
   tipCur = id; markTip(id); clearRing();
   const tip = $('#tip');
-  tip.innerHTML = `<b>${t.title}</b><p>${typeof t.text === 'function' ? t.text() : t.text}</p><div class="row"><a data-a="tip-all">Alle Tipps ausblenden</a><button type="button" data-a="tip-ok">Verstanden</button></div>`;
+  tip.innerHTML = `<b>${t.title}</b><p>${typeof t.text === 'function' ? t.text() : t.text}</p><div class="row"><a data-a="tip-all">${tr('Alle Tipps ausblenden', 'Hide all tips')}</a><button type="button" data-a="tip-ok">${tr('Verstanden', 'Got it')}</button></div>`;
   tip.style.top = tip.style.bottom = '';
   const el = t.target && $(t.target);
   if (el) {
@@ -1473,21 +1510,21 @@ Object.assign(actions, {
 const tourPages = () => {
   const o = S.partner ? S.partner.name : null;
   return [
-    {t:'Willkommen bei Side Quests', x: o ? `Gebt euch gegenseitig Aufträge auf der Karte, sammelt Credits und löst sie gegen Belohnungen ein. So wie Nebenmissionen im Spiel, nur im echten Leben.` : 'Gib dir selbst Aufträge auf der Karte, sammle Credits und gönn dir dafür Belohnungen. So wie Nebenmissionen im Spiel, nur im echten Leben.'},
-    {t:'Quests anlegen', x: `Such oben einen Ort, zum Beispiel REWE, oder tippe auf „+ Quest“ und setz einen Pin auf die Karte. Dann gibst du Titel, Beschreibung und Belohnung ein. ${o ? `Die Quest landet sofort bei ${esc(o)}.` : 'Die Quest ist für dich.'}`},
-    {t:'Erledigen und Credits', x: o ? 'Wer eine Quest bekommen hat, meldet sie als erledigt, auf Wunsch mit Foto. Der andere bestätigt, und die Credits werden gutgeschrieben.' : 'Tippe auf „Erledigt“, wenn du die Quest geschafft hast. Die Credits sind sofort da.'},
-    {t:'Der Shop', x: o ? `Im Shop kaufst du Angebote von ${esc(o)} mit deinen Credits, zum Beispiel eine Massage. Eigene Angebote legst du selbst an.` : 'Im Shop legst du Belohnungen an, etwa „Eis essen gehen“, und kaufst sie dir mit deinen Credits.'},
-    ...(o ? [{t:'Credits verschenken', x:`Hat ${esc(o)} etwas Nettes getan, ohne dass es eine Quest war? Schick ein paar Credits als Dankeschön. Du findest „Credits schenken“ ganz oben im Shop.`}] : []),
-    {t:'Stufen und Haus', x: 'Jede erledigte Quest bringt Punkte. Mit jeder Stufe wächst euer Haus, vom Mini-Zelt bis zur Strandvilla. Tippe oben auf deinen Namen, um es zu sehen.', house:true},
-    {t:'Noch zwei Tipps', x: `Leg die App über Teilen auf den Home-Bildschirm und schalte in den Einstellungen die Benachrichtigungen ein, dann klingelt es bei neuen Quests.${S.partner ? '' : ' Wer mitspielen will, nutzt deinen Einladungscode aus den Einstellungen.'}`}
+    {t:tr('Willkommen bei Side Quests', 'Welcome to Side Quests'), x: o ? tr('Gebt euch gegenseitig Aufträge auf der Karte, sammelt Credits und löst sie gegen Belohnungen ein. So wie Nebenmissionen im Spiel, nur im echten Leben.', 'Give each other tasks on the map, collect credits and trade them for rewards. Like side missions in a game, only in real life.') : tr('Gib dir selbst Aufträge auf der Karte, sammle Credits und gönn dir dafür Belohnungen. So wie Nebenmissionen im Spiel, nur im echten Leben.', 'Give yourself tasks on the map, collect credits and treat yourself to rewards. Like side missions in a game, only in real life.')},
+    {t:tr('Quests anlegen', 'Create quests'), x: tr(`Such oben einen Ort, zum Beispiel REWE, oder tippe auf „+ Quest“ und setz einen Pin auf die Karte. Dann gibst du Titel, Beschreibung und Belohnung ein. ${o ? `Die Quest landet sofort bei ${esc(o)}.` : 'Die Quest ist für dich.'}`, `Search a place at the top, for example a shop, or tap “+ Quest” and drop a pin on the map. Then enter a title, description and reward. ${o ? `The quest goes straight to ${esc(o)}.` : 'The quest is for you.'}`)},
+    {t:tr('Erledigen und Credits', 'Complete and earn credits'), x: o ? tr('Wer eine Quest bekommen hat, meldet sie als erledigt, auf Wunsch mit Foto. Der andere bestätigt, und die Credits werden gutgeschrieben.', 'Whoever received a quest reports it as done, with a photo if they like. The other person confirms and the credits are credited.') : tr('Tippe auf „Erledigt“, wenn du die Quest geschafft hast. Die Credits sind sofort da.', 'Tap “Done” when you have finished the quest. The credits arrive right away.')},
+    {t:tr('Der Shop', 'The shop'), x: o ? tr(`Im Shop kaufst du Angebote von ${esc(o)} mit deinen Credits, zum Beispiel eine Massage. Eigene Angebote legst du selbst an.`, `In the shop you buy offers from ${esc(o)} with your credits, for example a massage. You create your own offers yourself.`) : tr('Im Shop legst du Belohnungen an, etwa „Eis essen gehen“, und kaufst sie dir mit deinen Credits.', 'In the shop you create rewards, such as “Go for ice cream”, and buy them with your credits.')},
+    ...(o ? [{t:tr('Credits verschenken', 'Gift credits'), x:tr(`Hat ${esc(o)} etwas Nettes getan, ohne dass es eine Quest war? Schick ein paar Credits als Dankeschön. Du findest „Credits schenken“ ganz oben im Shop.`, `Did ${esc(o)} do something nice that was not a quest? Send a few credits as a thank-you. You will find “Gift credits” at the top of the shop.`)}] : []),
+    {t:tr('Stufen und Haus', 'Levels and house'), x: tr('Jede erledigte Quest bringt Punkte. Mit jeder Stufe wächst euer Haus, vom Mini-Zelt bis zur Strandvilla. Tippe oben auf deinen Namen, um es zu sehen.', 'Every completed quest earns points. With each level your house grows, from a mini tent to a beach villa. Tap your name at the top to see it.'), house:true},
+    {t:tr('Noch zwei Tipps', 'Two more tips'), x: tr(`Leg die App über Teilen auf den Home-Bildschirm und schalte in den Einstellungen die Benachrichtigungen ein, dann klingelt es bei neuen Quests.${S.partner ? '' : ' Wer mitspielen will, nutzt deinen Einladungscode aus den Einstellungen.'}`, `Add the app to your home screen via Share, and turn on notifications in the settings so you hear about new quests.${S.partner ? '' : ' Whoever wants to join uses your invite code from the settings.'}`)}
   ];
 };
 function tourHTML(i) {
   const pages = tourPages(), p = pages[i], last = i === pages.length - 1;
   return `${p.house ? `<div class="hero">${houseSVG(8, soloOn())}</div>` : ''}<h2>${p.t}</h2><p style="color:var(--text)">${p.x}</p>
     <div class="dots">${pages.map((_, k) => `<i class="${k === i ? 'on' : ''}"></i>`).join('')}</div>
-    <button type="button" class="btn primary block" data-a="tour-next" data-i="${i}">${last ? 'Los geht’s' : 'Weiter'}</button>
-    ${last ? '' : '<button type="button" class="btn ghost block" data-a="tour-skip">Überspringen</button>'}`;
+    <button type="button" class="btn primary block" data-a="tour-next" data-i="${i}">${last ? tr('Los geht’s', 'Let’s go') : tr('Weiter', 'Next')}</button>
+    ${last ? '' : `<button type="button" class="btn ghost block" data-a="tour-skip">${tr('Überspringen', 'Skip')}</button>`}`;
 }
 function startTour() { markTip('tour'); openSheet(tourHTML(0)); }
 Object.assign(actions, {
@@ -1522,13 +1559,13 @@ async function savePushSub(sub) {
   if (error) throw error;
 }
 async function enablePush() {
-  if (!pushSupported()) throw new Error('Dieser Browser kann keine Benachrichtigungen.');
+  if (!pushSupported()) throw new Error(tr('Dieser Browser kann keine Benachrichtigungen.', 'This browser cannot show notifications.'));
   const perm = await Notification.requestPermission();
-  if (perm !== 'granted') throw new Error('Benachrichtigungen sind nicht erlaubt.');
+  if (perm !== 'granted') throw new Error(tr('Benachrichtigungen sind nicht erlaubt.', 'Notifications are not allowed.'));
   const reg = swReg || await navigator.serviceWorker.ready;
   let r;
-  try { r = await fetch(pushURL(), {headers:{apikey:CFG.key}}); } catch (e) { throw new Error('Push-Server nicht erreichbar.'); }
-  if (!r.ok) throw new Error('Push ist noch nicht eingerichtet (Funktion fehlt).');
+  try { r = await fetch(pushURL(), {headers:{apikey:CFG.key}}); } catch (e) { throw new Error(tr('Push-Server nicht erreichbar.', 'Push server not reachable.')); }
+  if (!r.ok) throw new Error(tr('Push ist noch nicht eingerichtet (Funktion fehlt).', 'Push is not set up yet (function missing).'));
   const {key} = await r.json();
   const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({userVisibleOnly:true, applicationServerKey:b64ToBytes(key)});
   await savePushSub(sub);
@@ -1547,42 +1584,42 @@ async function renderPushBox() {
   let html;
   if (!pushSupported()) {
     html = isIOS && !isStandalone()
-      ? 'Auf dem iPhone geht das nur aus der App vom Home-Bildschirm: Tippe in Safari auf Teilen, dann „Zum Home-Bildschirm", und öffne die App von dort.'
-      : 'Dieser Browser kann keine Benachrichtigungen empfangen.';
+      ? tr('Auf dem iPhone geht das nur aus der App vom Home-Bildschirm: Tippe in Safari auf Teilen, dann „Zum Home-Bildschirm", und öffne die App von dort.', 'On iPhone this only works from the app on your home screen: in Safari tap Share, then “Add to Home Screen”, and open the app from there.')
+      : tr('Dieser Browser kann keine Benachrichtigungen empfangen.', 'This browser cannot receive notifications.');
   } else if (Notification.permission === 'denied') {
-    html = 'Benachrichtigungen sind blockiert. Erlaube sie in den iPhone-Einstellungen unter Mitteilungen, Side Quests.';
+    html = tr('Benachrichtigungen sind blockiert. Erlaube sie in den iPhone-Einstellungen unter Mitteilungen, Side Quests.', 'Notifications are blocked. Allow them in your device settings under Notifications, Side Quests.');
   } else {
     const sub = await currentPushSub();
     html = sub && Notification.permission === 'granted'
-      ? 'An. Du bekommst Bescheid, wenn dein Partner etwas tut.<div class="chips" style="margin-top:8px"><button type="button" data-a="push-test">Test senden</button><button type="button" data-a="push-off">Ausschalten</button></div>'
-      : 'Aus. Du bekommst Bescheid, wenn eine neue Quest kommt oder etwas erledigt wird.<div class="chips" style="margin-top:8px"><button type="button" class="on" data-a="push-on">Einschalten</button></div>';
+      ? tr('An. Du bekommst Bescheid, wenn dein Partner etwas tut.', 'On. You get notified when your partner does something.') + `<div class="chips" style="margin-top:8px"><button type="button" data-a="push-test">${tr('Test senden', 'Send test')}</button><button type="button" data-a="push-off">${tr('Ausschalten', 'Turn off')}</button></div>`
+      : tr('Aus. Du bekommst Bescheid, wenn eine neue Quest kommt oder etwas erledigt wird.', 'Off. You get notified when a new quest arrives or something is completed.') + `<div class="chips" style="margin-top:8px"><button type="button" class="on" data-a="push-on">${tr('Einschalten', 'Turn on')}</button></div>`;
   }
   let partnerLine = '';
   if (S.partner) {
     try {
       const {data, error} = await sb.rpc('partner_push_count');
       if (!error && typeof data === 'number') partnerLine = data > 0
-        ? `<br>${esc(S.partner.name)} hat Benachrichtigungen an und bekommt deine Quests aufs Handy.`
-        : `<br><b style="color:var(--pink)">${esc(S.partner.name)} hat Benachrichtigungen noch nicht eingeschaltet.</b> Erst dann bekommt ${esc(S.partner.name)} welche. Das geht in den eigenen Einstellungen, in der App vom Home-Bildschirm.`;
+        ? `<br>${tr(`${esc(S.partner.name)} hat Benachrichtigungen an und bekommt deine Quests aufs Handy.`, `${esc(S.partner.name)} has notifications on and receives your quests on their phone.`)}`
+        : `<br><b style="color:var(--pink)">${tr(`${esc(S.partner.name)} hat Benachrichtigungen noch nicht eingeschaltet.`, `${esc(S.partner.name)} has not turned on notifications yet.`)}</b> ${tr(`Erst dann bekommt ${esc(S.partner.name)} welche. Das geht in den eigenen Einstellungen, in der App vom Home-Bildschirm.`, `Only then will ${esc(S.partner.name)} receive any. This is done in their own settings, in the app from the home screen.`)}`;
     } catch (e) {}
   }
-  const b = $('#pushBox'); if (b) b.innerHTML = `<span style="font-weight:600;font-size:14px;color:var(--muted)">Benachrichtigungen</span><p>${html}${partnerLine}</p>`;
+  const b = $('#pushBox'); if (b) b.innerHTML = `<span style="font-weight:600;font-size:14px;color:var(--muted)">${tr('Benachrichtigungen', 'Notifications')}</span><p>${html}${partnerLine}</p>`;
 }
 Object.assign(actions, {
-  'push-on': () => run(async () => { await enablePush(); toast('Benachrichtigungen an'); await renderPushBox(); }).then(renderPushBox),
-  'push-off': () => run(async () => { await disablePush(); toast('Benachrichtigungen aus'); }).then(renderPushBox),
+  'push-on': () => run(async () => { await enablePush(); toast(tr('Benachrichtigungen an', 'Notifications on')); await renderPushBox(); }).then(renderPushBox),
+  'push-off': () => run(async () => { await disablePush(); toast(tr('Benachrichtigungen aus', 'Notifications off')); }).then(renderPushBox),
   'push-test': () => run(async () => {
     const {data:{session}} = await sb.auth.getSession();
     const r = await fetch(pushURL(), {method:'POST', headers:{'Content-Type':'application/json', apikey:CFG.key, Authorization:'Bearer ' + (session && session.access_token)}, body:JSON.stringify({test:true})});
-    if (!r.ok) throw new Error('Test fehlgeschlagen (' + r.status + ').');
-    toast('Test gesendet. Gleich sollte es klingeln.');
+    if (!r.ok) throw new Error(tr('Test fehlgeschlagen (', 'Test failed (') + r.status + ').');
+    toast(tr('Test gesendet. Gleich sollte es klingeln.', 'Test sent. Your phone should ring shortly.'));
   }),
 });
 
 /* ---------- Automatische Updates ----------
    version.json liegt neben index.html und wird bei jeder Veröffentlichung geändert.
    Weicht sie von APP_VERSION ab, lädt die App sich neu (sofort, wenn kein Fenster offen ist). */
-const APP_VERSION = '2026-12-10-6';
+const APP_VERSION = '2026-12-16-1';
 let updating = false;
 async function checkUpdate() {
   if (updating) return;
@@ -1607,6 +1644,29 @@ document.addEventListener('visibilitychange', () => { if (document.visibilitySta
 setInterval(checkUpdate, 10 * 60 * 1000);
 
 /* ---------- Start ---------- */
+function applyStatic() {   // feste Texte der Seite in der gewählten Sprache
+  document.documentElement.lang = LANG;
+  const set = (sel, attr, v) => { const el = $(sel); if (!el) return; if (attr === 'text') el.textContent = v; else el.setAttribute(attr, v); };
+  set('#chip', 'aria-label', tr('Profil und Stufe', 'Profile and level'));
+  set('#gearBtn', 'aria-label', tr('Einstellungen', 'Settings'));
+  set('#view-map', 'aria-label', tr('Karte', 'Map'));
+  set('#tileNote', 'text', tr('Die Kartenkacheln laden hier nicht. Auf deiner eigenen Seite siehst du die echte Karte.', 'The map tiles do not load here. On your own page you will see the real map.'));
+  set('#placeBar span', 'text', tr('Tippe auf die Karte, um den Ort zu setzen.', 'Tap the map to set the place.'));
+  set('#placeBar button', 'text', tr('Abbrechen', 'Cancel'));
+  set('#q', 'placeholder', tr('Ort suchen, z. B. REWE, dann Enter', 'Search a place, e.g. a shop, then Enter'));
+  set('#q', 'aria-label', tr('Ort suchen', 'Search a place'));
+  set('#qClear', 'aria-label', tr('Suche löschen', 'Clear search'));
+  set('#results', 'aria-label', tr('Suchergebnisse', 'Search results'));
+  set('#layerMenu', 'aria-label', tr('Kartenstil', 'Map style'));
+  set('#layerBtn', 'aria-label', tr('Kartenstil', 'Map style'));
+  set('#locBtn', 'aria-label', tr('Mein Standort', 'My location'));
+  set('#view-quests', 'aria-label', 'Quests');
+  set('#view-shop', 'aria-label', 'Shop');
+  set('#nav', 'aria-label', tr('Hauptmenü', 'Main menu'));
+  set('#updBar', 'text', tr('Neue Version da. Tippen zum Aktualisieren', 'New version available. Tap to update'));
+  set('#auth', 'aria-label', tr('Anmelden', 'Log in'));
+}
+applyStatic();
 $('#gearBtn').innerHTML = ICONS.gear;
 $('#locBtn').innerHTML = ICONS.locate;
 $('#layerBtn').innerHTML = ICONS.layers;
@@ -1618,7 +1678,7 @@ registerSW();
 checkUpdate();
 (async () => {
   const {data:{session}} = await sb.auth.getSession();
-  if (session) await enter().catch(() => showAuth('login', 'Keine Verbindung.')); else showAuth('login');
+  if (session) await enter().catch(() => showAuth('login', tr('Keine Verbindung.', 'No connection.'))); else showAuth('login');
 })();
 </script>
 </body>

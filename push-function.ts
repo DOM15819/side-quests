@@ -65,7 +65,7 @@ Deno.serve(async (req) => {
     if (!secret || req.headers.get("x-push-secret") !== secret) return json({ error: "forbidden" }, 403);
     const r = body.record;
     if (!r?.couple_id || !r?.text) return json({ error: "bad request" }, 400);
-    if (/nimmt sich|als Belohnung an/.test(r.text)) return json({ skipped: "solo" });   // Solo-Einträge betreffen nur den Absender
+    if (/nimmt sich|als Belohnung an|takes on|as a reward/.test(r.text)) return json({ skipped: "solo" });   // Solo-Einträge betreffen nur den Absender
     const { data: members } = await sb.from("members").select("user_id").eq("couple_id", r.couple_id);
     const ids = (members ?? []).map((m) => m.user_id).filter((id) => id !== r.actor);
     return json(await send(ids, { title: "Side Quests", body: r.text, tag: "sq-" + r.id }));
