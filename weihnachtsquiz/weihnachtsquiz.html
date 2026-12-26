@@ -1,0 +1,371 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>🎄 Weihnachtsquiz</title>
+<style>
+:root{
+  --bg1:#0b2e1f; --bg2:#06170f; --gold:#ffd166; --red:#d62839; --card:rgba(255,255,255,.07);
+  --line:rgba(255,255,255,.15); --txt:#fdf6e3; --muted:#b9c9bd;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font-family:"Segoe UI",system-ui,sans-serif;color:var(--txt);
+  background:radial-gradient(ellipse at top,var(--bg1),var(--bg2));display:flex;flex-direction:column;overflow:hidden}
+button{font:inherit;cursor:pointer;border:0;color:inherit}
+input,textarea,select{font:inherit;color:#fff;background:rgba(0,0,0,.35);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
+.snow{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:0}
+.snow i{position:absolute;top:-20px;color:#fff;opacity:.7;animation:fall linear infinite}
+@keyframes fall{to{transform:translateY(110vh) translateX(40px)}}
+header,main,footer{position:relative;z-index:1}
+header{display:flex;align-items:center;gap:12px;padding:10px 22px}
+header h1{margin:0;font-size:28px;flex:1;letter-spacing:.5px}
+header h1 span{color:var(--gold)}
+.btn{background:var(--card);border:1px solid var(--line);padding:9px 16px;border-radius:10px;font-weight:600;transition:.15s}
+.btn:hover{background:rgba(255,255,255,.16)}
+.btn.gold{background:var(--gold);color:#3a2a00;border-color:var(--gold)}
+.btn.gold:hover{filter:brightness(1.1)}
+.btn.red{background:var(--red);border-color:var(--red)}
+.btn.sm{padding:4px 10px;font-size:14px}
+main{flex:1;overflow:auto;padding:6px 22px 14px;display:flex;flex-direction:column}
+
+/* Spielfeld */
+.board{flex:1;display:grid;gap:12px;min-height:0}
+.col{display:flex;flex-direction:column;gap:12px;min-height:0}
+.cat{background:linear-gradient(160deg,#a3182a,#6e0f1b);border-radius:14px;padding:12px 8px;text-align:center;font-weight:800;font-size:clamp(15px,1.6vw,24px);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:2px solid rgba(255,209,102,.5);min-height:80px}
+.cat .ic{font-size:clamp(24px,3vw,42px)}
+.tile{flex:1;min-height:60px;background:linear-gradient(160deg,#1f6b46,#12432c);border:2px solid rgba(255,209,102,.35);border-radius:14px;
+  font-size:clamp(26px,3.6vw,56px);font-weight:800;color:var(--gold);transition:.15s}
+.tile:hover:not(.used):not(.empty){transform:scale(1.04);border-color:var(--gold);box-shadow:0 0 22px rgba(255,209,102,.4)}
+.tile .t{font-size:.32em;display:block;color:var(--muted);font-weight:600;margin-top:-4px}
+.tile.used{background:rgba(0,0,0,.25);color:rgba(255,255,255,.2);border-color:transparent;cursor:default}
+.tile.empty{visibility:hidden}
+
+/* Frage */
+.q{flex:1;display:flex;flex-direction:column;gap:14px;max-width:1300px;width:100%;margin:0 auto}
+.qhead{display:flex;align-items:center;gap:12px;color:var(--gold);font-weight:700;font-size:20px}
+.qhead .pts{background:var(--gold);color:#3a2a00;border-radius:20px;padding:2px 14px}
+.qtext{font-size:clamp(24px,3.2vw,46px);font-weight:700;line-height:1.25;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px 28px}
+.opts{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.opt{display:flex;gap:14px;align-items:center;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:14px 18px;font-size:clamp(18px,2.2vw,32px);font-weight:600;text-align:left}
+.opt b{background:var(--gold);color:#3a2a00;border-radius:10px;width:2.0em;height:2.0em;display:grid;place-items:center;flex:none}
+.opt.right{background:#1f8a4c;border-color:#7dffb0;box-shadow:0 0 24px rgba(125,255,176,.5)}
+.opt.dim{opacity:.35}
+.answerbox{background:#1f8a4c;border:2px solid #7dffb0;border-radius:14px;padding:16px 24px;font-size:clamp(22px,2.8vw,40px);font-weight:800;text-align:center}
+.teamrows{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.trow{background:var(--card);border:2px solid var(--line);border-radius:14px;padding:12px;display:flex;flex-direction:column;gap:8px}
+.trow h3{margin:0;font-size:20px}
+.pick{display:flex;gap:6px}
+.pick button{flex:1;padding:10px 0;border-radius:10px;background:rgba(255,255,255,.1);font-weight:800;font-size:20px;border:2px solid transparent}
+.pick button.on{background:var(--gold);color:#3a2a00}
+.pick button:disabled{cursor:default}
+.trow input{font-size:22px;font-weight:700;text-align:center;width:100%}
+.res{font-weight:800;font-size:20px;min-height:28px}
+.res.ok{color:#7dffb0}.res.no{color:#ff8b94}
+.actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.timer{font-size:34px;font-weight:800;min-width:90px;text-align:center;font-variant-numeric:tabular-nums}
+.timer.low{color:#ff8b94}
+.spacer{flex:1}
+
+/* Punktestand */
+footer{padding:10px 22px 16px;display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.team{position:relative;border-radius:16px;padding:10px 16px 12px;border:3px solid var(--tc);background:linear-gradient(160deg,rgba(255,255,255,.1),rgba(0,0,0,.25));overflow:hidden}
+.team.lead{box-shadow:0 0 28px var(--tc);}
+.team .top{display:flex;align-items:center;gap:10px}
+.team .em{font-size:38px}
+.team .nm{font-weight:800;font-size:clamp(16px,1.7vw,24px);flex:1}
+.team .crown{font-size:30px;animation:bob 1.6s ease-in-out infinite}
+@keyframes bob{50%{transform:translateY(-4px) rotate(6deg)}}
+.team .sc{font-size:clamp(34px,4vw,60px);font-weight:900;line-height:1;color:var(--gold);font-variant-numeric:tabular-nums}
+.team .bar{height:8px;border-radius:5px;background:rgba(0,0,0,.4);margin-top:6px;overflow:hidden}
+.team .bar i{display:block;height:100%;background:var(--tc);transition:width .6s}
+.team .adj{position:absolute;right:8px;bottom:8px;display:flex;gap:4px;opacity:0;transition:.2s}
+.team:hover .adj{opacity:1}
+.team .adj button{background:rgba(0,0,0,.5);border-radius:6px;padding:2px 8px;font-weight:700;font-size:13px}
+.team .rank{font-size:13px;color:var(--muted)}
+
+/* Overlays */
+.ov{position:fixed;inset:0;z-index:20;background:rgba(3,12,8,.94);overflow:auto;padding:24px}
+.ov .in{max-width:1100px;margin:0 auto}
+.ov h2{margin-top:0;color:var(--gold)}
+.ed-sec{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:16px}
+.ed-sec h3{margin:0 0 10px}
+.row{display:flex;gap:8px;align-items:center;margin-bottom:8px;flex-wrap:wrap}
+.qc{background:rgba(0,0,0,.25);border-radius:10px;padding:10px;margin-bottom:10px;display:grid;gap:8px}
+.qc textarea{width:100%;min-height:54px;resize:vertical}
+.qc .o{display:flex;gap:6px;align-items:center}
+.qc .o input[type=text]{flex:1}
+.qc input[type=number]{width:110px}
+.savebar{position:sticky;bottom:0;background:#06170f;padding:12px 0;display:flex;gap:10px;border-top:1px solid var(--line)}
+.win{text-align:center}
+.win h1{font-size:54px;margin:10px 0}
+.podium{display:flex;gap:18px;justify-content:center;align-items:flex-end;margin:30px 0}
+.pod{border-radius:16px 16px 0 0;padding:14px 20px;min-width:230px;background:var(--card);border:3px solid var(--tc);display:flex;flex-direction:column;align-items:center;gap:4px}
+.pod .em{font-size:56px}.pod .nm{font-weight:800;font-size:22px}.pod .sc{font-size:44px;font-weight:900;color:var(--gold)}
+.hidden{display:none!important}
+</style>
+</head>
+<body>
+<div class="snow" id="snow"></div>
+<header>
+  <h1>🎄 <span>Weihnachtsquiz</span></h1>
+  <button class="btn" onclick="openEditor()">✏️ Fragen & Teams</button>
+  <button class="btn gold" onclick="showWinner()">🏆 Siegerehrung</button>
+  <button class="btn" onclick="resetGame()">↺ Neues Spiel</button>
+</header>
+<main id="view"></main>
+<footer id="score"></footer>
+<div id="overlay" class="ov hidden"></div>
+
+<script>
+/* ============ Standard-Daten (Beispielfragen – im Editor ersetzen!) ============ */
+const DEFAULT = {
+  teams:[
+    {emoji:"⛄",name:"Team Schneemann",color:"#5bc0eb"},
+    {emoji:"🎅",name:"Team Weihnachtsmann",color:"#ff4d5e"},
+    {emoji:"🦌",name:"Team Rudolf",color:"#e0913f"}
+  ],
+  cats:[
+    {icon:"🎁",name:"Bräuche",questions:[
+      {type:"choice",points:100,text:"Wie viele Türchen hat ein klassischer Adventskalender?",options:["20","24","25","31"],correct:1},
+      {type:"choice",points:200,text:"In welchem Land entstand der Adventskranz?",options:["Schweden","Deutschland","Österreich","Dänemark"],correct:1},
+      {type:"choice",points:300,text:"Welcher Heilige wird am 6. Dezember gefeiert?",options:["Martin","Nikolaus","Georg","Valentin"],correct:1}
+    ]},
+    {icon:"🎵",name:"Musik",questions:[
+      {type:"choice",points:100,text:"Wer schrieb den Text von „Stille Nacht, heilige Nacht“?",options:["Joseph Mohr","Franz Gruber","Ludwig Hölty","Paul Gerhardt"],correct:0},
+      {type:"choice",points:200,text:"Welche Band veröffentlichte „Last Christmas“?",options:["ABBA","Wham!","Queen","Modern Talking"],correct:1},
+      {type:"estimate",points:300,text:"In welchem Jahr erschien „Last Christmas“?",answer:1984,unit:""}
+    ]},
+    {icon:"🍪",name:"Essen & Trinken",questions:[
+      {type:"choice",points:100,text:"Woraus wird Marzipan hauptsächlich gemacht?",options:["Mandeln","Haselnüsse","Pistazien","Walnüsse"],correct:0},
+      {type:"choice",points:200,text:"Welche Stadt ist berühmt für ihren Christstollen?",options:["Nürnberg","Dresden","Aachen","Lübeck"],correct:1},
+      {type:"estimate",points:300,text:"In welchem Jahr fand der erste Dresdner Striezelmarkt statt?",answer:1434,unit:""}
+    ]},
+    {icon:"🎬",name:"Film & TV",questions:[
+      {type:"choice",points:100,text:"In welche Stadt reist die Familie in „Kevin – Allein zu Haus“ (Teil 1) ursprünglich?",options:["Paris","London","Rom","New York"],correct:0},
+      {type:"choice",points:200,text:"Wie heißt der Hund des Grinch?",options:["Max","Rex","Buddy","Fred"],correct:0},
+      {type:"choice",points:300,text:"Wie heißt der Weihnachtself im Film „Buddy – Der Weihnachtself“?",options:["Elfie","Jingle","Buddy","Tinsel"],correct:2}
+    ]},
+    {icon:"🦌",name:"Wissen & Natur",questions:[
+      {type:"choice",points:100,text:"Wie viele Rentiere (inkl. Rudolf) ziehen den Schlitten des Weihnachtsmanns?",options:["8","9","10","12"],correct:1},
+      {type:"choice",points:200,text:"Wie viele Zacken hat eine Schneeflocke typischerweise?",options:["4","5","6","8"],correct:2},
+      {type:"estimate",points:300,text:"Wie viele Weihnachtsbäume werden in Deutschland pro Jahr ungefähr verkauft?",answer:25,unit:"Millionen"}
+    ]}
+  ]
+};
+/* ============ Zustand ============ */
+const KEY="weihnachtsquiz.v1";
+const clone=o=>JSON.parse(JSON.stringify(o));
+function fresh(){const d=clone(DEFAULT);return{teams:d.teams.map(t=>({...t,score:0})),cats:d.cats,used:{},cur:null}}
+function load(){try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&j.teams&&j.cats)return j}catch(e){}return fresh()}
+let S=load();
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const $=id=>document.getElementById(id);
+const L="ABCD";
+
+/* ============ Schnee ============ */
+(function(){const el=$("snow");for(let i=0;i<45;i++){const s=document.createElement("i");s.textContent=Math.random()<.5?"❄":"•";
+ s.style.left=Math.random()*100+"%";s.style.fontSize=(8+Math.random()*16)+"px";
+ s.style.animationDuration=(9+Math.random()*14)+"s";s.style.animationDelay=(-Math.random()*20)+"s";el.appendChild(s)}})();
+
+/* ============ Rendering ============ */
+function render(){renderScore();S.cur?renderQuestion():renderBoard();save()}
+
+function renderScore(){
+  const max=Math.max(...S.teams.map(t=>t.score),1), top=Math.max(...S.teams.map(t=>t.score));
+  const order=[...S.teams].map((t,i)=>({i,s:t.score})).sort((a,b)=>b.s-a.s);
+  $("score").innerHTML=S.teams.map((t,i)=>{
+    const lead=top>0&&t.score===top;
+    const rank=1+order.findIndex(o=>o.s===t.score);
+    return `<div class="team ${lead?"lead":""}" style="--tc:${t.color}">
+      <div class="top"><span class="em">${esc(t.emoji)}</span><span class="nm">${esc(t.name)}</span>${lead?'<span class="crown">👑</span>':""}</div>
+      <div class="sc">${t.score}</div>
+      <div class="bar"><i style="width:${Math.max(0,t.score)/max*100}%"></i></div>
+      <div class="rank">${top===0?"–":"Platz "+rank}</div>
+      <div class="adj"><button onclick="adj(${i},-100)">−100</button><button onclick="adj(${i},-50)">−50</button><button onclick="adj(${i},50)">+50</button><button onclick="adj(${i},100)">+100</button></div>
+    </div>`}).join("");
+}
+function adj(i,d){S.teams[i].score+=d;render()}
+
+function renderBoard(){
+  const rows=Math.max(...S.cats.map(c=>c.questions.length),1);
+  let h=`<div class="board" style="grid-template-columns:repeat(${S.cats.length},1fr)">`;
+  S.cats.forEach((c,ci)=>{
+    h+=`<div class="col"><div class="cat"><span class="ic">${esc(c.icon)}</span>${esc(c.name)}</div>`;
+    for(let r=0;r<rows;r++){
+      const q=c.questions[r];
+      if(!q){h+=`<button class="tile empty"></button>`;continue}
+      const used=S.used[ci+"-"+r];
+      h+=`<button class="tile ${used?"used":""}" ${used?"":`onclick="openQ(${ci},${r})"`}>${used?"✓":q.points}${used?"":`<span class="t">${q.type==="estimate"?"Schätzfrage":"A · B · C · D"}</span>`}</button>`;
+    }
+    h+=`</div>`;
+  });
+  $("view").innerHTML=h+`</div>`;
+}
+
+let tLeft=null,tInt=null;
+function renderQuestion(){
+  const k=S.cur,c=S.cats[k.c],q=c.questions[k.q],done=k.revealed;
+  let h=`<div class="q"><div class="qhead"><span>${esc(c.icon)} ${esc(c.name)}</span><span class="pts">${q.points} Punkte</span>
+    ${q.type==="estimate"?"<span>🎯 Schätzfrage</span>":""}</div>
+    <div class="qtext">${esc(q.text)}</div>`;
+  if(q.type==="choice"){
+    h+=`<div class="opts">`+q.options.map((o,i)=>`<div class="opt ${done?(i===q.correct?"right":"dim"):""}"><b>${L[i]}</b>${esc(o)}</div>`).join("")+`</div>`;
+  }else if(done){
+    h+=`<div class="answerbox">Richtig: ${esc(q.answer)} ${esc(q.unit||"")}</div>`;
+  }
+  h+=`<div class="teamrows">`+S.teams.map((t,i)=>{
+    let body="";
+    if(q.type==="choice"){
+      body=`<div class="pick">`+[0,1,2,3].map(o=>`<button class="${k.picks[i]===o?"on":""}" ${done?"disabled":""} onclick="pick(${i},${o})">${L[o]}</button>`).join("")+`</div>`;
+    }else{
+      body=`<input type="text" inputmode="decimal" placeholder="Schätzung eingeben" value="${esc(k.guesses[i])}" ${done?"disabled":""} oninput="S.cur.guesses[${i}]=this.value;save()">`;
+    }
+    let res="";
+    if(done){const g=k.gains[i];res=`<div class="res ${g>0?"ok":"no"}">${g>0?"✓ +"+g:"✗ 0"}${q.type==="estimate"&&k.diffs&&k.diffs[i]!=null?` <small>(Abweichung ${fmt(k.diffs[i])})</small>`:""}</div>`}
+    else res=`<div class="res"></div>`;
+    return `<div class="trow" style="border-color:${t.color}"><h3>${esc(t.emoji)} ${esc(t.name)}</h3>${body}${res}</div>`}).join("")+`</div>`;
+  h+=`<div class="actions">`;
+  if(!done){
+    h+=`<button class="btn" onclick="startTimer(30)">⏱ 30 s</button><button class="btn" onclick="startTimer(60)">⏱ 60 s</button><span class="timer ${tLeft!==null&&tLeft<=5?"low":""}" id="timer">${tLeft===null?"":tLeft}</span>
+      <span class="spacer"></span><button class="btn" onclick="backToBoard()">← Abbrechen</button><button class="btn gold" onclick="reveal()">✔ Auflösen (Enter)</button>`;
+  }else{
+    h+=`<span class="spacer"></span><button class="btn gold" onclick="backToBoard()">Weiter zum Spielfeld →</button>`;
+  }
+  $("view").innerHTML=h+`</div></div>`;
+}
+const fmt=n=>(Math.round(n*100)/100).toLocaleString("de-DE");
+
+/* ============ Spielablauf ============ */
+function openQ(c,q){stopTimer();S.cur={c,q,picks:[null,null,null],guesses:["","",""],revealed:false,gains:[0,0,0],diffs:null};render()}
+function pick(t,o){if(S.cur.revealed)return;S.cur.picks[t]=S.cur.picks[t]===o?null:o;render()}
+function backToBoard(){stopTimer();S.cur=null;render()}
+function reveal(){
+  const k=S.cur;if(!k||k.revealed)return;
+  const q=S.cats[k.c].questions[k.q];
+  stopTimer();
+  if(q.type==="choice"){
+    k.gains=k.picks.map(p=>p===q.correct?q.points:0);
+  }else{
+    const nums=k.guesses.map(g=>{g=String(g).trim().replace(/\s/g,"");if(/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(g))g=g.replace(/\./g,"");const n=parseFloat(g.replace(",","."));return isNaN(n)?null:n});
+    const diffs=nums.map(n=>n===null?null:Math.abs(n-q.answer));
+    const valid=diffs.filter(d=>d!==null);
+    k.diffs=diffs;
+    const best=valid.length?Math.min(...valid):null;
+    k.gains=diffs.map(d=>d!==null&&d===best?q.points:0);
+  }
+  k.gains.forEach((g,i)=>S.teams[i].score+=g);
+  k.revealed=true;S.used[k.c+"-"+k.q]=true;
+  render();
+  if(k.gains.some(g=>g>0))burst();
+}
+function resetGame(){
+  if(!confirm("Alle Punkte und gespielten Fragen zurücksetzen? (Fragen & Teamnamen bleiben)"))return;
+  S.teams.forEach(t=>t.score=0);S.used={};S.cur=null;render();
+}
+
+/* Timer */
+function startTimer(sec){stopTimer();tLeft=sec;renderQuestion();
+  tInt=setInterval(()=>{tLeft--;const e=$("timer");if(e){e.textContent=tLeft;e.classList.toggle("low",tLeft<=5)}
+    if(tLeft<=0){stopTimer(false);beep()}},1000)}
+function stopTimer(clear=true){clearInterval(tInt);tInt=null;if(clear)tLeft=null}
+function beep(){try{const a=new AudioContext(),o=a.createOscillator(),g=a.createGain();o.connect(g);g.connect(a.destination);o.frequency.value=660;g.gain.value=.2;o.start();o.stop(a.currentTime+.6)}catch(e){}}
+
+document.addEventListener("keydown",e=>{
+  if(e.key==="Enter"&&S.cur&&!S.cur.revealed&&$("overlay").classList.contains("hidden")&&e.target.tagName!=="BUTTON")reveal();
+  if(e.key==="Escape"&&!$("overlay").classList.contains("hidden")&&$("overlay").dataset.kind==="win")closeOv();
+});
+
+/* Konfetti */
+function burst(){
+  for(let i=0;i<60;i++){const s=document.createElement("div");
+    s.textContent=["🎉","⭐","❄️","🎄","✨"][i%5];
+    s.style.cssText=`position:fixed;left:${Math.random()*100}vw;top:-30px;font-size:${18+Math.random()*22}px;z-index:50;pointer-events:none;transition:transform ${2+Math.random()*2}s ease-in,opacity 2s;`;
+    document.body.appendChild(s);
+    requestAnimationFrame(()=>{s.style.transform=`translate(${(Math.random()-.5)*200}px,${105}vh) rotate(${Math.random()*720}deg)`;s.style.opacity=.2});
+    setTimeout(()=>s.remove(),4500);}
+}
+
+/* ============ Siegerehrung ============ */
+function closeOv(){$("overlay").classList.add("hidden");$("overlay").innerHTML=""}
+function showWinner(){
+  const sorted=S.teams.map((t,i)=>({...t,i})).sort((a,b)=>b.score-a.score);
+  const top=sorted[0].score, winners=sorted.filter(t=>t.score===top);
+  const order=[sorted[1],sorted[0],sorted[2]]; // Podest: 2 | 1 | 3
+  const place=t=>1+sorted.findIndex(x=>x.score===t.score);
+  const ov=$("overlay");ov.dataset.kind="win";
+  ov.innerHTML=`<div class="in win"><h1>${winners.length>1?"🤝 Unentschieden!":"🏆 "+esc(winners[0].name)+" gewinnt!"}</h1>
+    <div class="podium">${order.map(t=>{const p=place(t);const h=p===1?"260px":p===2?"210px":"170px";
+      return `<div class="pod" style="--tc:${t.color};height:${h}"><span class="em">${p===1?"👑":""}${esc(t.emoji)}</span><span class="nm">${esc(t.name)}</span><span class="sc">${t.score}</span><span>Platz ${p}</span></div>`}).join("")}</div>
+    <button class="btn gold" onclick="closeOv()">Schließen (Esc)</button></div>`;
+  ov.classList.remove("hidden");burst();setTimeout(burst,900);
+}
+
+/* ============ Editor ============ */
+let D=null;
+function openEditor(){
+  D={teams:S.teams.map(t=>({emoji:t.emoji,name:t.name})),cats:clone(S.cats)};
+  $("overlay").dataset.kind="edit";$("overlay").classList.remove("hidden");edRender();
+}
+function edRender(){
+  const sc=window.scrollY;
+  let h=`<div class="in"><h2>✏️ Fragen & Teams bearbeiten</h2>
+  <div class="ed-sec"><h3>Teams</h3>${D.teams.map((t,i)=>`<div class="row">
+    <input style="width:70px;font-size:22px;text-align:center" value="${esc(t.emoji)}" oninput="D.teams[${i}].emoji=this.value">
+    <input style="flex:1" value="${esc(t.name)}" oninput="D.teams[${i}].name=this.value"></div>`).join("")}</div>`;
+  D.cats.forEach((c,ci)=>{
+    h+=`<div class="ed-sec"><h3>Kategorie ${ci+1}</h3>
+    <div class="row"><input style="width:70px;font-size:22px;text-align:center" value="${esc(c.icon)}" oninput="D.cats[${ci}].icon=this.value">
+    <input style="flex:1" value="${esc(c.name)}" placeholder="Kategoriename" oninput="D.cats[${ci}].name=this.value"></div>`;
+    c.questions.forEach((q,qi)=>{
+      h+=`<div class="qc"><div class="row" style="margin:0">
+        <b>Frage ${qi+1}</b>
+        <select onchange="edType(${ci},${qi},this.value)"><option value="choice" ${q.type==="choice"?"selected":""}>A/B/C/D-Frage</option><option value="estimate" ${q.type==="estimate"?"selected":""}>Schätzfrage</option></select>
+        <label>Punkte <input type="number" step="50" value="${q.points}" oninput="D.cats[${ci}].questions[${qi}].points=+this.value||0"></label>
+        <span class="spacer"></span><button class="btn sm red" onclick="edDel(${ci},${qi})">🗑 Löschen</button></div>
+        <textarea placeholder="Fragetext" oninput="D.cats[${ci}].questions[${qi}].text=this.value">${esc(q.text)}</textarea>`;
+      if(q.type==="choice"){
+        h+=q.options.map((o,oi)=>`<div class="o"><input type="radio" name="r${ci}_${qi}" ${q.correct===oi?"checked":""} onchange="D.cats[${ci}].questions[${qi}].correct=${oi}" title="Richtige Antwort"><b>${L[oi]}</b>
+          <input type="text" value="${esc(o)}" oninput="D.cats[${ci}].questions[${qi}].options[${oi}]=this.value"></div>`).join("")+`<small style="color:var(--muted)">Der runde Knopf markiert die richtige Antwort.</small>`;
+      }else{
+        h+=`<div class="row" style="margin:0"><label>Richtige Zahl <input type="number" step="any" value="${esc(q.answer)}" oninput="D.cats[${ci}].questions[${qi}].answer=parseFloat(this.value)"></label>
+          <label>Einheit (optional) <input type="text" style="width:140px" value="${esc(q.unit||"")}" oninput="D.cats[${ci}].questions[${qi}].unit=this.value"></label>
+          <small style="color:var(--muted)">Das Team mit der kleinsten Abweichung bekommt die Punkte.</small></div>`;
+      }
+      h+=`</div>`;
+    });
+    h+=`<button class="btn sm" onclick="edAdd(${ci})">＋ Frage hinzufügen</button></div>`;
+  });
+  h+=`<div class="ed-sec"><h3>Sichern / Teilen</h3><div class="row">
+    <button class="btn" onclick="edExport()">💾 Fragen als Datei speichern</button>
+    <label class="btn">📂 Fragen aus Datei laden<input type="file" accept=".json" class="hidden" onchange="edImport(this.files[0])"></label>
+    <button class="btn" onclick="if(confirm('Alle Fragen durch die Beispielfragen ersetzen?')){D.cats=clone(DEFAULT.cats);edRender()}">Beispielfragen laden</button></div></div>
+  <div class="savebar"><button class="btn gold" onclick="edSave()">✔ Speichern</button><button class="btn" onclick="closeOv()">Abbrechen</button>
+  <small style="align-self:center;color:var(--muted)">Tipp: Nach größeren Änderungen oben „↺ Neues Spiel“ drücken.</small></div></div>`;
+  $("overlay").innerHTML=h;window.scrollTo(0,sc);
+}
+function edType(c,q,t){const o=D.cats[c].questions[q];o.type=t;
+  if(t==="choice"&&!o.options){o.options=["","","",""];o.correct=0}
+  if(t==="estimate"&&o.answer===undefined){o.answer=0;o.unit=""}edRender()}
+function edAdd(c){const qs=D.cats[c].questions;const last=qs[qs.length-1];
+  qs.push({type:"choice",points:last?last.points+100:100,text:"",options:["","","",""],correct:0});edRender()}
+function edDel(c,q){if(confirm("Diese Frage löschen?")){D.cats[c].questions.splice(q,1);edRender()}}
+function edSave(){
+  D.teams.forEach((t,i)=>{S.teams[i].name=t.name||S.teams[i].name;S.teams[i].emoji=t.emoji});
+  S.cats=D.cats;S.cur=null;stopTimer();closeOv();render();
+}
+function edExport(){
+  const data={teams:D.teams,cats:D.cats};
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:"application/json"}));
+  a.download="weihnachtsquiz-fragen.json";a.click();
+}
+function edImport(f){if(!f)return;const r=new FileReader();r.onload=()=>{try{const j=JSON.parse(r.result);
+  if(!Array.isArray(j.cats))throw 0;D.cats=j.cats;if(j.teams&&j.teams.length===3)D.teams=j.teams;edRender()}catch(e){alert("Datei konnte nicht gelesen werden.")}};r.readAsText(f)}
+
+render();
+</script>
+</body>
+</html>
