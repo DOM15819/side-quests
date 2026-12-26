@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>🎄 Weihnachtsquiz</title>
+<meta name="claude:search" content="Weihnachtsquiz-Spielfeld für drei Teams (Schneemann, Weihnachtsmann, Rudolf) mit fünf Kategorien, A/B/C/D- und Schätzfragen, Punktestand mit Führungsanzeige und Fragen-Editor. Dunkelgrünes Jeopardy-artiges Board mit Schneefall. Auch: Quiz-Show, Jeopardy, Weihnachtsspiel.">
 <style>
 :root{
   --bg1:#0b2e1f; --bg2:#06170f; --gold:#ffd166; --red:#d62839; --card:rgba(255,255,255,.07);
@@ -263,8 +264,7 @@ function reveal(){
   if(k.gains.some(g=>g>0))burst();
 }
 function resetGame(){
-  if(!confirm("Alle Punkte und gespielten Fragen zurücksetzen? (Fragen & Teamnamen bleiben)"))return;
-  S.teams.forEach(t=>t.score=0);S.used={};S.cur=null;render();
+  ask("Alle Punkte und gespielten Fragen zurücksetzen? (Fragen & Teamnamen bleiben)",()=>{S.teams.forEach(t=>t.score=0);S.used={};S.cur=null;render()});
 }
 
 /* Timer */
@@ -302,6 +302,16 @@ function showWinner(){
       return `<div class="pod" style="--tc:${t.color};height:${h}"><span class="em">${p===1?"👑":""}${esc(t.emoji)}</span><span class="nm">${esc(t.name)}</span><span class="sc">${t.score}</span><span>Platz ${p}</span></div>`}).join("")}</div>
     <button class="btn gold" onclick="closeOv()">Schließen (Esc)</button></div>`;
   ov.classList.remove("hidden");burst();setTimeout(burst,900);
+}
+
+/* In-Seite-Dialog (confirm/alert sind in der Vorschau gesperrt) */
+function ask(msg,fn){
+  const d=document.createElement("div");d.className="ov";d.style.zIndex=60;d.style.display="grid";d.style.placeItems="center";
+  d.innerHTML=`<div class="ed-sec" style="max-width:480px;background:#0e3a27;text-align:center"><p style="font-size:20px">${esc(msg)}</p>
+    <div class="row" style="justify-content:center"><button class="btn gold" id="ay">${fn?"Ja":"OK"}</button>${fn?'<button class="btn" id="an">Abbrechen</button>':""}</div></div>`;
+  document.body.appendChild(d);
+  d.querySelector("#ay").onclick=()=>{d.remove();fn&&fn()};
+  if(fn)d.querySelector("#an").onclick=()=>d.remove();
 }
 
 /* ============ Editor ============ */
@@ -342,7 +352,7 @@ function edRender(){
   h+=`<div class="ed-sec"><h3>Sichern / Teilen</h3><div class="row">
     <button class="btn" onclick="edExport()">💾 Fragen als Datei speichern</button>
     <label class="btn">📂 Fragen aus Datei laden<input type="file" accept=".json" class="hidden" onchange="edImport(this.files[0])"></label>
-    <button class="btn" onclick="if(confirm('Alle Fragen durch die Beispielfragen ersetzen?')){D.cats=clone(DEFAULT.cats);edRender()}">Beispielfragen laden</button></div></div>
+    <button class="btn" onclick="ask('Alle Fragen durch die Beispielfragen ersetzen?',()=>{D.cats=clone(DEFAULT.cats);edRender()})">Beispielfragen laden</button></div></div>
   <div class="savebar"><button class="btn gold" onclick="edSave()">✔ Speichern</button><button class="btn" onclick="closeOv()">Abbrechen</button>
   <small style="align-self:center;color:var(--muted)">Tipp: Nach größeren Änderungen oben „↺ Neues Spiel“ drücken.</small></div></div>`;
   $("overlay").innerHTML=h;window.scrollTo(0,sc);
@@ -352,7 +362,7 @@ function edType(c,q,t){const o=D.cats[c].questions[q];o.type=t;
   if(t==="estimate"&&o.answer===undefined){o.answer=0;o.unit=""}edRender()}
 function edAdd(c){const qs=D.cats[c].questions;const last=qs[qs.length-1];
   qs.push({type:"choice",points:last?last.points+100:100,text:"",options:["","","",""],correct:0});edRender()}
-function edDel(c,q){if(confirm("Diese Frage löschen?")){D.cats[c].questions.splice(q,1);edRender()}}
+function edDel(c,q){ask("Diese Frage löschen?",()=>{D.cats[c].questions.splice(q,1);edRender()})}
 function edSave(){
   D.teams.forEach((t,i)=>{S.teams[i].name=t.name||S.teams[i].name;S.teams[i].emoji=t.emoji});
   S.cats=D.cats;S.cur=null;stopTimer();closeOv();render();
@@ -363,7 +373,7 @@ function edExport(){
   a.download="weihnachtsquiz-fragen.json";a.click();
 }
 function edImport(f){if(!f)return;const r=new FileReader();r.onload=()=>{try{const j=JSON.parse(r.result);
-  if(!Array.isArray(j.cats))throw 0;D.cats=j.cats;if(j.teams&&j.teams.length===3)D.teams=j.teams;edRender()}catch(e){alert("Datei konnte nicht gelesen werden.")}};r.readAsText(f)}
+  if(!Array.isArray(j.cats))throw 0;D.cats=j.cats;if(j.teams&&j.teams.length===3)D.teams=j.teams;edRender()}catch(e){ask("Datei konnte nicht gelesen werden.")}};r.readAsText(f)}
 
 render();
 </script>
