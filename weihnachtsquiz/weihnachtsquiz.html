@@ -497,7 +497,7 @@ function edRender(){
     <input style="width:70px;font-size:22px;text-align:center" value="${esc(t.emoji)}" oninput="D.teams[${i}].emoji=this.value">
     <input style="flex:1" value="${esc(t.name)}" oninput="D.teams[${i}].name=this.value"></div>`).join("")}</div>`;
   D.cats.forEach((c,ci)=>{
-    h+=`<div class="ed-sec"><h3>Kategorie ${ci+1}</h3>
+    h+=`<div class="ed-sec"><h3 style="display:flex;align-items:center">Kategorie ${ci+1}<span class="spacer"></span><button class="btn sm red" onclick="edDelCat(${ci})">🗑 Kategorie löschen</button></h3>
     <div class="row"><input style="width:70px;font-size:22px;text-align:center" value="${esc(c.icon)}" oninput="D.cats[${ci}].icon=this.value">
     <input style="flex:1" value="${esc(c.name)}" placeholder="Kategoriename" oninput="D.cats[${ci}].name=this.value"></div>`;
     c.questions.forEach((q,qi)=>{
@@ -519,7 +519,8 @@ function edRender(){
     });
     h+=`<button class="btn sm" onclick="edAdd(${ci})">＋ Frage hinzufügen</button></div>`;
   });
-  h+=`<div class="ed-sec"><h3>Sichern / Teilen</h3><div class="row">
+  h+=`<div class="row"><button class="btn" onclick="edAddCat()">＋ Kategorie hinzufügen</button></div>
+  <div class="ed-sec"><h3>Sichern / Teilen</h3><div class="row">
     <button class="btn" onclick="edExport()">💾 Fragen als Datei speichern</button>
     <label class="btn">📂 Fragen aus Datei laden<input type="file" accept=".json" class="hidden" onchange="edImport(this.files[0])"></label>
     <button class="btn" onclick="ask('Alle Fragen durch die Beispielfragen ersetzen?',()=>{D.cats=clone(DEFAULT.cats);edRender()})">Beispielfragen laden</button></div></div>
@@ -533,9 +534,12 @@ function edType(c,q,t){const o=D.cats[c].questions[q];o.type=t;
 function edAdd(c){const qs=D.cats[c].questions;const last=qs[qs.length-1];
   qs.push({type:"choice",points:last?last.points+100:100,text:"",options:["","","",""],correct:0});edRender()}
 function edDel(c,q){ask("Diese Frage löschen?",()=>{D.cats[c].questions.splice(q,1);edRender()})}
+function edDelCat(c){ask("Kategorie „"+(D.cats[c].name||c+1)+"“ mit allen Fragen löschen?",()=>{D.cats.splice(c,1);edRender()})}
+function edAddCat(){D.cats.push({icon:"⭐",name:"Neue Kategorie",questions:[{type:"choice",points:100,text:"",options:["","","",""],correct:0}]});edRender()}
 function edSave(){
   D.teams.forEach((t,i)=>{S.teams[i].name=t.name||S.teams[i].name;S.teams[i].emoji=t.emoji});
-  S.cats=D.cats;S.cur=null;stopTimer();closeOv();render();
+  S.cats=D.cats;S.cur=null;
+  Object.keys(S.used).forEach(k=>{if(+k.split("-")[0]>=S.cats.length)delete S.used[k]});stopTimer();closeOv();render();
 }
 function edExport(){
   const data={teams:D.teams,cats:D.cats};
