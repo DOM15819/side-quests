@@ -35,7 +35,7 @@ main{flex:1;overflow:auto;padding:6px 22px 14px;display:flex;flex-direction:colu
 .board{flex:1;display:grid;gap:12px;min-height:0}
 .col{display:flex;flex-direction:column;gap:12px;min-height:0}
 .cat{background:linear-gradient(160deg,#a3182a,#6e0f1b);border-radius:14px;padding:12px 8px;text-align:center;font-weight:800;font-size:clamp(15px,1.6vw,24px);
-  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:2px solid rgba(255,209,102,.5);min-height:80px}
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border:2px solid rgba(255,209,102,.5);height:clamp(96px,15vh,130px);flex:none;line-height:1.1}
 .cat .ic{font-size:clamp(24px,3vw,42px)}
 .tile{flex:1;min-height:60px;background:linear-gradient(160deg,#1f6b46,#12432c);border:2px solid rgba(255,209,102,.35);border-radius:14px;
   font-size:clamp(26px,3.6vw,56px);font-weight:800;color:var(--gold);transition:.15s}
@@ -129,35 +129,205 @@ const DEFAULT = {
     {emoji:"🦌",name:"Team Rudolf",color:"#e0913f"}
   ],
   cats:[
-    {icon:"🎁",name:"Bräuche",questions:[
-      {type:"choice",points:100,text:"Wie viele Türchen hat ein klassischer Adventskalender?",options:["20","24","25","31"],correct:1},
-      {type:"choice",points:200,text:"In welchem Land entstand der Adventskranz?",options:["Schweden","Deutschland","Österreich","Dänemark"],correct:1},
-      {type:"choice",points:300,text:"Welcher Heilige wird am 6. Dezember gefeiert?",options:["Martin","Nikolaus","Georg","Valentin"],correct:1}
-    ]},
-    {icon:"🎵",name:"Musik",questions:[
-      {type:"choice",points:100,text:"Wer schrieb den Text von „Stille Nacht, heilige Nacht“?",options:["Joseph Mohr","Franz Gruber","Ludwig Hölty","Paul Gerhardt"],correct:0},
-      {type:"choice",points:200,text:"Welche Band veröffentlichte „Last Christmas“?",options:["ABBA","Wham!","Queen","Modern Talking"],correct:1},
-      {type:"estimate",points:300,text:"In welchem Jahr erschien „Last Christmas“?",answer:1984,unit:""}
-    ]},
-    {icon:"🍪",name:"Essen & Trinken",questions:[
-      {type:"choice",points:100,text:"Woraus wird Marzipan hauptsächlich gemacht?",options:["Mandeln","Haselnüsse","Pistazien","Walnüsse"],correct:0},
-      {type:"choice",points:200,text:"Welche Stadt ist berühmt für ihren Christstollen?",options:["Nürnberg","Dresden","Aachen","Lübeck"],correct:1},
-      {type:"estimate",points:300,text:"In welchem Jahr fand der erste Dresdner Striezelmarkt statt?",answer:1434,unit:""}
-    ]},
-    {icon:"🎬",name:"Film & TV",questions:[
-      {type:"choice",points:100,text:"In welche Stadt reist die Familie in „Kevin – Allein zu Haus“ (Teil 1) ursprünglich?",options:["Paris","London","Rom","New York"],correct:0},
-      {type:"choice",points:200,text:"Wie heißt der Hund des Grinch?",options:["Max","Rex","Buddy","Fred"],correct:0},
-      {type:"choice",points:300,text:"Wie heißt der Weihnachtself im Film „Buddy – Der Weihnachtself“?",options:["Elfie","Jingle","Buddy","Tinsel"],correct:2}
-    ]},
-    {icon:"🦌",name:"Wissen & Natur",questions:[
-      {type:"choice",points:100,text:"Wie viele Rentiere (inkl. Rudolf) ziehen den Schlitten des Weihnachtsmanns?",options:["8","9","10","12"],correct:1},
-      {type:"choice",points:200,text:"Wie viele Zacken hat eine Schneeflocke typischerweise?",options:["4","5","6","8"],correct:2},
-      {type:"estimate",points:300,text:"Wie viele Weihnachtsbäume werden in Deutschland pro Jahr ungefähr verkauft?",answer:25,unit:"Millionen"}
-    ]}
+ {
+  "icon": "🌍",
+  "name": "Weihnachten weltweit",
+  "questions": [
+   {
+    "type": "choice",
+    "points": 100,
+    "text": "In welchem Land bringt traditionell die Hexe „La Befana“ die Geschenke?",
+    "options": [
+     "Spanien",
+     "Italien",
+     "Griechenland",
+     "Portugal"
+    ],
+    "correct": 1
+   },
+   {
+    "type": "choice",
+    "points": 200,
+    "text": "In welchem Land ist es Tradition, Weihnachten mit Fast Food von Kentucky Fried Chicken zu feiern?",
+    "options": [
+     "China",
+     "Südkorea",
+     "Thailand",
+     "Japan"
+    ],
+    "correct": 3
+   },
+   {
+    "type": "choice",
+    "points": 300,
+    "text": "In welchem Land wird Weihnachten traditionell am 7. Januar gefeiert (orthodoxer Kalender)?",
+    "options": [
+     "Polen",
+     "Finnland",
+     "Russland",
+     "Irland"
+    ],
+    "correct": 2
+   }
   ]
+ },
+ {
+  "icon": "🎬",
+  "name": "Film, Musik & TV",
+  "questions": [
+   {
+    "type": "choice",
+    "points": 100,
+    "text": "Von wem stammt der Hit „All I Want for Christmas Is You“?",
+    "options": [
+     "Mariah Carey",
+     "Britney Spears",
+     "Céline Dion",
+     "Whitney Houston"
+    ],
+    "correct": 0
+   },
+   {
+    "type": "choice",
+    "points": 200,
+    "text": "In welcher Stadt spielt „Kevin – Allein in New York“?",
+    "options": [
+     "Chicago",
+     "Paris",
+     "New York",
+     "Boston"
+    ],
+    "correct": 2
+   },
+   {
+    "type": "choice",
+    "points": 300,
+    "text": "Wie heißt der Weihnachtself im Film von 2003 mit Will Ferrell?",
+    "options": [
+     "Elfie",
+     "Jingle",
+     "Buddy",
+     "Tinsel"
+    ],
+    "correct": 2
+   }
+  ]
+ },
+ {
+  "icon": "🤪",
+  "name": "Kuriose Weihnachtsfakten",
+  "questions": [
+   {
+    "type": "choice",
+    "points": 100,
+    "text": "In welchem Land verbot das Parlament 1647 das Weihnachtsfest?",
+    "options": [
+     "England",
+     "Frankreich",
+     "Spanien",
+     "Schweden"
+    ],
+    "correct": 0
+   },
+   {
+    "type": "choice",
+    "points": 200,
+    "text": "Was ist der „Caga Tió“, eine Tradition aus Katalonien?",
+    "options": [
+     "Ein Baumstamm, der Geschenke „ausscheidet“",
+     "Eine Schokoladenfigur",
+     "Ein Weihnachtself",
+     "Ein Festtagsbraten"
+    ],
+    "correct": 0
+   },
+   {
+    "type": "choice",
+    "points": 300,
+    "text": "Was droht in Island der Sage nach jedem, der zu Weihnachten keine neuen Kleider bekommt?",
+    "options": [
+     "Kohle im Schuh",
+     "Kein Festessen",
+     "Die Weihnachtskatze frisst ihn",
+     "Der Nikolaus vergisst ihn"
+    ],
+    "correct": 2
+   }
+  ]
+ },
+ {
+  "icon": "🎯",
+  "name": "Weihnachtliche Schätzfragen",
+  "questions": [
+   {
+    "type": "estimate",
+    "points": 100,
+    "text": "Wie viele Kerzen sind insgesamt angezündet, wenn man die Kerzen aller vier Adventssonntage zusammenzählt (1+2+3+4)?",
+    "answer": 10,
+    "unit": "Kerzen"
+   },
+   {
+    "type": "estimate",
+    "points": 200,
+    "text": "In welchem Jahr wurde „Stille Nacht, heilige Nacht“ zum ersten Mal aufgeführt?",
+    "answer": 1818,
+    "unit": ""
+   },
+   {
+    "type": "estimate",
+    "points": 300,
+    "text": "Wie viele Geschenke erhält man insgesamt im Lied „The Twelve Days of Christmas“, wenn man alle zwölf Tage zusammenzählt?",
+    "answer": 364,
+    "unit": "Geschenke"
+   }
+  ]
+ },
+ {
+  "icon": "🕯️",
+  "name": "Tradition & Klassiker",
+  "questions": [
+   {
+    "type": "choice",
+    "points": 100,
+    "text": "Welche Farbe hat traditionell die Kerze am 3. Advent (Gaudete)?",
+    "options": [
+     "Rot",
+     "Rosa",
+     "Violett",
+     "Weiß"
+    ],
+    "correct": 1
+   },
+   {
+    "type": "choice",
+    "points": 200,
+    "text": "Unter welchem Zweig küsst man sich zu Weihnachten traditionell?",
+    "options": [
+     "Tannenzweig",
+     "Mistelzweig",
+     "Stechpalme",
+     "Efeu"
+    ],
+    "correct": 1
+   },
+   {
+    "type": "choice",
+    "points": 300,
+    "text": "Wer schrieb den Klassiker „Eine Weihnachtsgeschichte“ (mit Ebenezer Scrooge)?",
+    "options": [
+     "Charles Dickens",
+     "Mark Twain",
+     "Oscar Wilde",
+     "Hans Christian Andersen"
+    ],
+    "correct": 0
+   }
+  ]
+ }
+]
 };
 /* ============ Zustand ============ */
-const KEY="weihnachtsquiz.v1";
+const KEY="weihnachtsquiz.v2";
 const clone=o=>JSON.parse(JSON.stringify(o));
 function fresh(){const d=clone(DEFAULT);return{teams:d.teams.map(t=>({...t,score:0})),cats:d.cats,used:{},cur:null}}
 function load(){try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&j.teams&&j.cats)return j}catch(e){}return fresh()}
