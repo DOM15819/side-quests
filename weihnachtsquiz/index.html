@@ -45,12 +45,12 @@ main{flex:1;overflow:auto;padding:6px 22px 14px;display:flex;flex-direction:colu
 .tile.empty{visibility:hidden}
 
 /* Frage */
-.q{flex:1;display:flex;flex-direction:column;gap:14px;max-width:1300px;width:100%;margin:0 auto}
+.q{flex:1;display:flex;flex-direction:column;gap:10px;max-width:1300px;width:100%;margin:0 auto}
 .qhead{display:flex;align-items:center;gap:12px;color:var(--gold);font-weight:700;font-size:20px}
 .qhead .pts{background:var(--gold);color:#3a2a00;border-radius:20px;padding:2px 14px}
-.qtext{font-size:clamp(24px,3.2vw,46px);font-weight:700;line-height:1.25;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:22px 28px}
+.qtext{font-size:clamp(22px,2.6vw,38px);font-weight:700;line-height:1.25;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 24px}
 .opts{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.opt{display:flex;gap:14px;align-items:center;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:14px 18px;font-size:clamp(18px,2.2vw,32px);font-weight:600;text-align:left}
+.opt{display:flex;gap:14px;align-items:center;background:var(--card);border:2px solid var(--line);border-radius:14px;padding:14px 18px;font-size:clamp(17px,1.9vw,28px);font-weight:600;text-align:left}
 .opt b{background:var(--gold);color:#3a2a00;border-radius:10px;width:2.0em;height:2.0em;display:grid;place-items:center;flex:none}
 .opt.right{background:#1f8a4c;border-color:#7dffb0;box-shadow:0 0 24px rgba(125,255,176,.5)}
 .opt.dim{opacity:.35}
@@ -65,7 +65,7 @@ main{flex:1;overflow:auto;padding:6px 22px 14px;display:flex;flex-direction:colu
 .trow input{font-size:22px;font-weight:700;text-align:center;width:100%}
 .res{font-weight:800;font-size:20px;min-height:28px}
 .res.ok{color:#7dffb0}.res.no{color:#ff8b94}
-.actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;position:sticky;bottom:0;padding:8px 0;background:linear-gradient(transparent,var(--bg2) 30%)}
 .timer{font-size:34px;font-weight:800;min-width:90px;text-align:center;font-variant-numeric:tabular-nums}
 .timer.low{color:#ff8b94}
 .spacer{flex:1}
@@ -106,6 +106,30 @@ footer{padding:10px 22px 16px;display:grid;grid-template-columns:repeat(3,1fr);g
 .pod{border-radius:16px 16px 0 0;padding:14px 20px;min-width:230px;background:var(--card);border:3px solid var(--tc);display:flex;flex-direction:column;align-items:center;gap:4px}
 .pod .em{font-size:56px}.pod .nm{font-weight:800;font-size:22px}.pod .sc{font-size:44px;font-weight:900;color:var(--gold)}
 .hidden{display:none!important}
+.team .ph{font-size:20px;opacity:.9}
+.st{font-size:15px;color:var(--muted);min-height:20px}
+.st.ok{color:#7dffb0;font-weight:700}
+.qrbox{background:#fff;border-radius:16px;padding:14px;display:inline-block}
+.qrbox svg{display:block;width:min(46vh,380px);height:auto}
+.code{font-size:44px;font-weight:900;letter-spacing:6px;color:var(--gold)}
+/* Handy-Ansicht */
+body.player header,body.player main,body.player footer,body.player .snow{display:none}
+#phone{display:none;position:relative;z-index:1;flex:1;overflow:auto;padding:14px;max-width:560px;width:100%;margin:0 auto}
+body.player #phone{display:block}
+body.player{overflow:auto}
+#phone h2{margin:6px 0 10px;color:var(--gold)}
+.pbtn{display:flex;align-items:center;gap:14px;width:100%;padding:16px;margin-bottom:10px;border-radius:14px;background:var(--card);border:3px solid var(--line);font-size:22px;font-weight:700;text-align:left}
+.pbtn b{background:var(--gold);color:#3a2a00;border-radius:10px;min-width:1.9em;height:1.9em;display:grid;place-items:center}
+.pbtn.on{border-color:var(--gold);background:rgba(255,209,102,.2)}
+.pbtn.right{background:#1f8a4c;border-color:#7dffb0}
+.phead{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;border:3px solid var(--tc);margin-bottom:12px}
+.phead .sc{margin-left:auto;font-size:30px;font-weight:900;color:var(--gold)}
+.pq{font-size:22px;font-weight:700;background:var(--card);border-radius:14px;padding:14px;margin-bottom:12px}
+.pnote{color:var(--muted);text-align:center;margin:10px 0}
+.pres{font-size:28px;font-weight:900;text-align:center;margin:14px 0}
+.pmini{display:flex;gap:8px;margin-top:12px}.pmini div{flex:1;text-align:center;border-radius:10px;border:2px solid var(--tc);padding:6px;font-size:14px}
+.pmini b{display:block;font-size:22px;color:var(--gold)}
+#phone input{width:100%;font-size:26px;text-align:center;margin-bottom:10px}
 </style>
 </head>
 <body>
@@ -113,13 +137,17 @@ footer{padding:10px 22px 16px;display:grid;grid-template-columns:repeat(3,1fr);g
 <header>
   <h1>🎄 <span>Weihnachtsquiz</span></h1>
   <button class="btn" onclick="openEditor()">✏️ Fragen & Teams</button>
+  <button class="btn" id="phbtn" onclick="openPhones()">📱 Handys verbinden</button>
   <button class="btn gold" onclick="showWinner()">🏆 Siegerehrung</button>
   <button class="btn" onclick="resetGame()">↺ Neues Spiel</button>
 </header>
 <main id="view"></main>
 <footer id="score"></footer>
 <div id="overlay" class="ov hidden"></div>
+<div id="phone"></div>
 
+<script src="lib/peerjs.min.js"></script>
+<script src="lib/qrcode.js"></script>
 <script>
 /* ============ Standard-Daten (Beispielfragen – im Editor ersetzen!) ============ */
 const DEFAULT = {
@@ -343,7 +371,7 @@ const L="ABCD";
  s.style.animationDuration=(9+Math.random()*14)+"s";s.style.animationDelay=(-Math.random()*20)+"s";el.appendChild(s)}})();
 
 /* ============ Rendering ============ */
-function render(){renderScore();S.cur?renderQuestion():renderBoard();save()}
+function render(){renderScore();S.cur?renderQuestion():renderBoard();save();pushAll()}
 
 function renderScore(){
   const max=Math.max(...S.teams.map(t=>t.score),1), top=Math.max(...S.teams.map(t=>t.score));
@@ -352,7 +380,7 @@ function renderScore(){
     const lead=top>0&&t.score===top;
     const rank=1+order.findIndex(o=>o.s===t.score);
     return `<div class="team ${lead?"lead":""}" style="--tc:${t.color}">
-      <div class="top"><span class="em">${esc(t.emoji)}</span><span class="nm">${esc(t.name)}</span>${lead?'<span class="crown">👑</span>':""}</div>
+      <div class="top"><span class="em">${esc(t.emoji)}</span><span class="nm">${esc(t.name)}</span>${lead?'<span class="crown">👑</span>':""}${phoneCount(i)?'<span class="ph" title="Handy verbunden">📱</span>':""}</div>
       <div class="sc">${t.score}</div>
       <div class="bar"><i style="width:${Math.max(0,t.score)/max*100}%"></i></div>
       <div class="rank">${top===0?"–":"Platz "+rank}</div>
@@ -390,11 +418,13 @@ function renderQuestion(){
   }
   h+=`<div class="teamrows">`+S.teams.map((t,i)=>{
     let body="";
+    const remote=phoneCount(i)>0&&!done; // Antwort kommt vom Handy: erst bei Auflösung zeigen
     if(q.type==="choice"){
-      body=`<div class="pick">`+[0,1,2,3].map(o=>`<button class="${k.picks[i]===o?"on":""}" ${done?"disabled":""} onclick="pick(${i},${o})">${L[o]}</button>`).join("")+`</div>`;
+      body=`<div class="pick">`+[0,1,2,3].map(o=>`<button class="${k.picks[i]===o&&!remote?"on":""}" ${done?"disabled":""} onclick="pick(${i},${o})">${L[o]}</button>`).join("")+`</div>`;
     }else{
-      body=`<input type="text" inputmode="decimal" placeholder="Schätzung eingeben" value="${esc(k.guesses[i])}" ${done?"disabled":""} oninput="S.cur.guesses[${i}]=this.value;save()">`;
+      body=`<input type="text" inputmode="decimal" placeholder="${remote?"📱 kommt vom Handy":"Schätzung eingeben"}" value="${remote?"":esc(k.guesses[i])}" ${done||remote?"disabled":""} oninput="S.cur.guesses[${i}]=this.value;save()">`;
     }
+    body+=`<div class="st" id="st${i}">${statusText(i)}</div>`;
     let res="";
     if(done){const g=k.gains[i];res=`<div class="res ${g>0?"ok":"no"}">${g>0?"✓ +"+g:"✗ 0"}${q.type==="estimate"&&k.diffs&&k.diffs[i]!=null?` <small>(Abweichung ${fmt(k.diffs[i])})</small>`:""}</div>`}
     else res=`<div class="res"></div>`;
@@ -438,10 +468,10 @@ function resetGame(){
 }
 
 /* Timer */
-function startTimer(sec){stopTimer();tLeft=sec;renderQuestion();
-  tInt=setInterval(()=>{tLeft--;const e=$("timer");if(e){e.textContent=tLeft;e.classList.toggle("low",tLeft<=5)}
+function startTimer(sec){stopTimer();tLeft=sec;renderQuestion();pushAll();
+  tInt=setInterval(()=>{tLeft--;netSend({t:"tick",left:tLeft});const e=$("timer");if(e){e.textContent=tLeft;e.classList.toggle("low",tLeft<=5)}
     if(tLeft<=0){stopTimer(false);beep()}},1000)}
-function stopTimer(clear=true){clearInterval(tInt);tInt=null;if(clear)tLeft=null}
+function stopTimer(clear=true){clearInterval(tInt);tInt=null;if(clear){tLeft=null;netSend({t:"tick",left:null})}}
 function beep(){try{const a=new AudioContext(),o=a.createOscillator(),g=a.createGain();o.connect(g);g.connect(a.destination);o.frequency.value=660;g.gain.value=.2;o.start();o.stop(a.currentTime+.6)}catch(e){}}
 
 document.addEventListener("keydown",e=>{
@@ -549,7 +579,172 @@ function edExport(){
 function edImport(f){if(!f)return;const r=new FileReader();r.onload=()=>{try{const j=JSON.parse(r.result);
   if(!Array.isArray(j.cats))throw 0;D.cats=j.cats;if(j.teams&&j.teams.length===3)D.teams=j.teams;edRender()}catch(e){ask("Datei konnte nicht gelesen werden.")}};r.readAsText(f)}
 
-render();
+/* ============ Handy-Verbindung (PeerJS / WebRTC) ============ */
+const PAGES_URL="https://dom15819.github.io/side-quests/weihnachtsquiz/";
+const PeerC=(window.peerjs&&window.peerjs.Peer)||window.Peer;
+const QS=new URLSearchParams(location.search);
+function peerOpts(){const o={debug:0};if(QS.get("peerhost")){o.host=QS.get("peerhost");o.port=+QS.get("peerport")||9000;o.path=QS.get("peerpath")||"/peerjs";o.secure=false}return o}
+const NET={peer:null,code:null,conns:[],ok:false,err:null};
+const phoneCount=i=>NET.conns.filter(c=>c.team===i&&c.conn.open).length;
+function statusText(i){
+  if(!phoneCount(i))return "";
+  const k=S.cur;if(!k)return "📱 verbunden";
+  if(k.revealed)return "";
+  const q=S.cats[k.c].questions[k.q];
+  const a=q.type==="choice"?k.picks[i]!==null:String(k.guesses[i]).trim()!=="";
+  return a?"📱 ✓ Antwort abgegeben":"📱 wartet auf Antwort …";
+}
+function paintStatus(){S.teams.forEach((_,i)=>{const e=$("st"+i);if(e){e.textContent=statusText(i);e.classList.toggle("ok",e.textContent.includes("✓"))}})}
+function stateMsg(){
+  const base={t:"state",teams:S.teams.map(t=>({name:t.name,emoji:t.emoji,color:t.color,score:t.score}))};
+  if(!S.cur)return {...base,phase:"board"};
+  const k=S.cur,c=S.cats[k.c],q=c.questions[k.q];
+  const m={...base,phase:k.revealed?"reveal":"question",qid:k.c+"-"+k.q,qtype:q.type,points:q.points,cat:c.name,text:q.text,
+    options:q.type==="choice"?q.options:null,unit:q.unit||"",tleft:tLeft};
+  if(k.revealed){m.correct=q.type==="choice"?q.correct:q.answer;m.gains=k.gains;m.diffs=k.diffs}
+  return m;
+}
+function sendTo(c){
+  if(!c.conn.open||c.team==null)return;
+  const m=stateMsg(),k=S.cur;
+  if(k&&!k.revealed){const mv=S.cats[k.c].questions[k.q].type==="choice"?k.picks[c.team]:k.guesses[c.team];m.mine=mv===""?null:mv}
+  try{c.conn.send(m)}catch(e){}
+}
+function pushAll(){NET.conns.forEach(sendTo)}
+function netSend(m){NET.conns.forEach(c=>{if(c.conn.open&&c.team!=null)try{c.conn.send(m)}catch(e){}})}
+function onNetChange(){
+  renderScore();
+  if(S.cur&&!S.cur.revealed)renderQuestion();
+  if($("overlay").dataset.kind==="phones"&&!$("overlay").classList.contains("hidden"))phonesStatus();
+}
+function startHost(){
+  if(!PeerC){NET.err="Handy-Modus nicht verfügbar (Bibliothek fehlt).";return}
+  let code=sessionStorage.getItem("wq.code")||Math.random().toString(36).slice(2,6).toUpperCase();
+  const open=()=>{
+    sessionStorage.setItem("wq.code",code);NET.code=code;
+    let peer;try{peer=new PeerC("wq-"+code,peerOpts())}catch(e){NET.err="Handy-Modus hier nicht möglich: "+e.message;return}
+    NET.peer=peer;
+    peer.on("open",()=>{NET.ok=true;NET.err=null;if($("overlay").dataset.kind==="phones")openPhones()});
+    peer.on("error",e=>{
+      if(e.type==="unavailable-id"){code=Math.random().toString(36).slice(2,6).toUpperCase();open();return}
+      NET.ok=false;NET.err="Verbindung zum Vermittlungsserver fehlgeschlagen ("+e.type+"). Internet prüfen.";
+      if($("overlay").dataset.kind==="phones")openPhones()});
+    peer.on("disconnected",()=>{NET.ok=false;try{peer.reconnect()}catch(e){}});
+    peer.on("connection",conn=>{
+      const rec={conn,team:null};NET.conns.push(rec);
+      conn.on("data",m=>{
+        if(!m||typeof m!=="object")return;
+        if(m.t==="hello"){try{conn.send(stateMsg())}catch(e){}}
+        else if(m.t==="join"&&m.team>=0&&m.team<S.teams.length){rec.team=m.team|0;sendTo(rec);onNetChange()}
+        else if(m.t==="answer"&&rec.team!=null){
+          const k=S.cur;if(!k||k.revealed||m.qid!==k.c+"-"+k.q)return;
+          const q=S.cats[k.c].questions[k.q];
+          if(q.type==="choice"){const n=m.value|0;if(n<0||n>3)return;k.picks[rec.team]=n}
+          else k.guesses[rec.team]=String(m.value).slice(0,30);
+          save();paintStatus();
+          NET.conns.filter(x=>x.team===rec.team).forEach(sendTo);
+        }
+      });
+      const gone=()=>{NET.conns=NET.conns.filter(x=>x!==rec);onNetChange()};
+      conn.on("close",gone);conn.on("error",gone);
+    });
+  };
+  open();
+}
+function phoneUrl(){
+  const base=location.protocol.startsWith("http")?location.origin+location.pathname:(localStorage.getItem("wq.url")||PAGES_URL);
+  const u=new URL(base);u.searchParams.set("r",NET.code);
+  ["peerhost","peerport","peerpath"].forEach(k=>QS.get(k)&&u.searchParams.set(k,QS.get(k)));
+  return u.toString();
+}
+function openPhones(){
+  const ov=$("overlay");ov.dataset.kind="phones";
+  let body;
+  if(NET.err)body=`<p style="color:#ff8b94;font-size:20px">${esc(NET.err)}</p><p>Das Quiz funktioniert weiterhin: Antworten kannst du am Laptop eintragen.</p>`;
+  else if(!NET.ok)body=`<p style="font-size:22px">Verbinde mit Vermittlungsserver …</p>`;
+  else{
+    let svg="";try{const qr=qrcode(0,"M");qr.addData(phoneUrl());qr.make();svg=qr.createSvgTag({cellSize:8,margin:2,scalable:true})}catch(e){}
+    body=`<div class="qrbox">${svg}</div><p style="font-size:20px;margin:10px 0 0">Mit der Handy-Kamera scannen<br><small style="color:var(--muted)">oder diese Adresse öffnen:</small></p>
+    <p style="word-break:break-all;color:var(--gold)">${esc(phoneUrl())}</p><div class="code">${esc(NET.code)}</div>
+    <div id="phst" style="margin-top:14px;font-size:20px"></div>`;
+  }
+  ov.innerHTML=`<div class="in win"><h2>📱 Handys verbinden</h2>
+    <p style="color:var(--muted)">Pro Team öffnet ein Spieler den Link, wählt sein Team und kann dann die Antworten per Handy geben.</p>${body}
+    <p style="margin-top:18px"><button class="btn gold" onclick="closeOv()">Fertig</button></p></div>`;
+  ov.classList.remove("hidden");phonesStatus();
+}
+function phonesStatus(){const e=$("phst");if(!e)return;
+  e.innerHTML=S.teams.map((t,i)=>`<div>${esc(t.emoji)} ${esc(t.name)}: ${phoneCount(i)?"<b style=\"color:#7dffb0\">✓ verbunden</b>":"<span style=\"color:var(--muted)\">wartet …</span>"}</div>`).join("")}
+
+/* ---------- Handy-Seite ---------- */
+function startPlayer(code){
+  document.body.classList.add("player");
+  const ph=$("phone");let st=null,team=+sessionStorage.getItem("wq.team"),hasTeam=sessionStorage.getItem("wq.team")!==null;
+  let conn=null,peer=null,mine=null,qidSeen=null,tleft=null,status="Verbinde …";
+  const send=m=>{try{conn&&conn.open&&conn.send(m)}catch(e){}};
+  function connect(){
+    if(!PeerC){status="Dieser Browser unterstützt die Verbindung nicht.";paint();return}
+    try{peer=new PeerC(undefined,peerOpts())}catch(e){status="Fehler: "+e.message;paint();return}
+    peer.on("open",()=>{
+      conn=peer.connect("wq-"+code,{serialization:"json",reliable:true});
+      conn.on("open",()=>{status="";send({t:"hello"});if(hasTeam)send({t:"join",team});paint()});
+      conn.on("data",onMsg);
+      const lost=()=>{status="Verbindung getrennt – verbinde neu …";paint();try{peer.destroy()}catch(e){}setTimeout(connect,2500)};
+      conn.on("close",lost);conn.on("error",lost);
+    });
+    peer.on("error",e=>{status=e.type==="peer-unavailable"?"Quiz nicht gefunden – läuft der große Bildschirm? Neuer Versuch …":"Verbindungsproblem – neuer Versuch …";paint();try{peer.destroy()}catch(x){}setTimeout(connect,3000)});
+  }
+  function onMsg(m){
+    if(m.t==="tick"){tleft=m.left;const e=document.getElementById("ptimer");if(e)e.textContent=tleft===null?"":"⏱ "+tleft;return}
+    if(m.t!=="state")return;
+    if(m.qid!==qidSeen){qidSeen=m.qid;mine=null}
+    if(m.mine!==undefined&&m.mine!==null&&mine===null)mine=m.mine;
+    tleft=m.tleft??null;st=m;paint();
+  }
+  function answer(v){mine=v;send({t:"answer",qid:st.qid,value:v});paint()}
+  window.pAnswer=answer;
+  window.pJoin=i=>{team=i;hasTeam=true;sessionStorage.setItem("wq.team",i);send({t:"join",team:i});paint()};
+  window.pSend=()=>{const v=document.getElementById("pin").value.trim();if(v)answer(v)};
+  window.pChange=()=>{hasTeam=false;sessionStorage.removeItem("wq.team");paint()};
+  function paint(){
+    const tm=st&&hasTeam?st.teams[team]:null;
+    let h="";
+    if(status&&!st){ph.innerHTML=`<h2>🎄 Weihnachtsquiz</h2><p class="pnote">${esc(status)}</p>`;return}
+    if(!st){ph.innerHTML=`<h2>🎄 Weihnachtsquiz</h2><p class="pnote">Warte auf Quiz …</p>`;return}
+    if(!hasTeam||!tm){
+      h=`<h2>🎄 In welchem Team spielst du?</h2>`+st.teams.map((t,i)=>`<button class="pbtn" style="border-color:${esc(t.color)}" onclick="pJoin(${i})"><span style="font-size:36px">${esc(t.emoji)}</span>${esc(t.name)}</button>`).join("");
+      ph.innerHTML=h;return}
+    h=`<div class="phead" style="--tc:${esc(tm.color)}"><span style="font-size:34px">${esc(tm.emoji)}</span><b>${esc(tm.name)}</b><span class="sc">${tm.score}</span></div>`;
+    if(status)h+=`<p class="pnote" style="color:#ff8b94">${esc(status)}</p>`;
+    if(st.phase==="board"){
+      h+=`<p class="pres">👀</p><p class="pnote">Schaut auf den großen Bildschirm.<br>Gleich geht es weiter!</p>`;
+    }else{
+      h+=`<div style="display:flex;color:var(--gold);font-weight:700;margin-bottom:6px"><span>${esc(st.cat)} · ${st.points} Punkte</span><span style="margin-left:auto;font-size:22px" id="ptimer">${tleft===null?"":"⏱ "+tleft}</span></div><div class="pq">${esc(st.text)}</div>`;
+      const rev=st.phase==="reveal";
+      if(st.qtype==="choice"){
+        h+=st.options.map((o,i)=>`<button class="pbtn ${rev?(i===st.correct?"right":""):(mine===i?"on":"")}" ${rev?"disabled":""} onclick="pAnswer(${i})"><b>${"ABCD"[i]}</b>${esc(o)}</button>`).join("");
+      }else if(!rev){
+        h+=`<input id="pin" type="text" inputmode="decimal" placeholder="Deine Schätzung" value="${mine!==null?esc(mine):""}"><button class="pbtn on" style="justify-content:center" onclick="pSend()">Antwort senden</button>`;
+      }
+      if(!rev&&mine!==null&&mine!==undefined)h+=`<p class="pnote">✓ Antwort gesendet${st.qtype==="choice"?" – du kannst sie bis zur Auflösung noch ändern":""}.</p>`;
+      if(!rev&&(mine===null||mine===undefined))h+=`<p class="pnote">Wähle eure Antwort.</p>`;
+      if(rev){
+        const g=st.gains[team];
+        h+=`<p class="pres" style="color:${g>0?"#7dffb0":"#ff8b94"}">${g>0?"✓ Richtig! +"+g:"✗ Leider kein Punkt"}</p>`;
+        if(st.qtype==="estimate")h+=`<p class="pnote">Richtige Antwort: <b>${esc(st.correct)} ${esc(st.unit)}</b>${mine!==null&&mine!==undefined?"<br>Eure Schätzung: "+esc(mine):""}</p>`;
+      }
+    }
+    h+=`<div class="pmini">`+st.teams.map(t=>`<div style="--tc:${esc(t.color)}">${esc(t.emoji)}<b>${t.score}</b></div>`).join("")+`</div>`;
+    h+=`<p class="pnote"><a href="#" style="color:var(--muted)" onclick="pChange();return false">Team wechseln</a></p>`;
+    const keep=document.getElementById("pin");const v=keep&&document.activeElement===keep?keep.value:null;
+    ph.innerHTML=h;
+    if(v!==null){const n=document.getElementById("pin");n.value=v;n.focus()}
+  }
+  paint();connect();
+}
+
+if(QS.get("r"))startPlayer(QS.get("r"));
+else{render();startHost()}
 </script>
 </body>
 </html>
